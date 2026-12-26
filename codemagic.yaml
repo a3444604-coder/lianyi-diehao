@@ -22,6 +22,10 @@ workflows:
         script: |
           python3 -c "import struct,zlib; w=h=1024; raw=b''.join(b'\\x00'+b'\\x33\\x66\\x99\\xff'*w for _ in range(h)); chunk=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); open('/tmp/icon.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))"
           npx tauri icon /tmp/icon.png
+          mkdir -p browser-extension/icons
+          cp src-tauri/icons/32x32.png browser-extension/icons/32.png
+          cp src-tauri/icons/128x128.png browser-extension/icons/64.png
+          cp src-tauri/icons/128x128.png browser-extension/icons/128.png
           mkdir -p src-tauri/binaries
           printf '#!/bin/sh\nexit 0\n' > src-tauri/binaries/sing-box-aarch64-apple-darwin
           chmod +x src-tauri/binaries/sing-box-aarch64-apple-darwin
