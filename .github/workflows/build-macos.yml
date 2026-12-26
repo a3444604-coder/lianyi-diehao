@@ -1,0 +1,42 @@
+name: build-macos
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate placeholder assets
+        run: |
+          python3 - <<'PY'
+          import os, struct, zlib, wave
+          def png(path,size,rgb):
+              os.makedirs(os.path.dirname(path) or '.',exist_ok=True)
+              raw=b''.join(b'\x00'+bytes(rgb)*size for _ in range(size))
+              def chunk(t,d):
+                  c=t+d; return struct.pack('>I',len(d))+c+struct.pack('>I',zlib.crc32(c)&0xffffffff)
+              open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',size,size,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
+          png('app-icon.png',1024,(88,101,242))
+          for n,s in [('muse',128),('cue',1024),('xiaodou',192),('dot',512)]: png(f'public/logos/{n}.png',s,(120,120,200))
+          os.makedirs('public/sounds',exist_ok=True)
+          for n in ['crystal','pop','marimba','piano']:
+              with wave.open(f'public/sounds/{n}.mp3','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(44100);w.writeframes(b'\x00\x00'*4410)
+          PY
+      - run: npm ci
+      - run: npx tauri icon app-icon.png
+      - run: npx tsc --noEmit
+      - run: npx tauri build --bundles dmg
+        env:
+          CI: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diehao-macos-dmg
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
