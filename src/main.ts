@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
 import { APP_LOGO, CUE_LOGO, DOT_LOGO, GEMINI_LOGO, HARK_LOGO, MUSE_LOGO, XIAODOU_LOGO } from "./logos";
+import { SOUND_CRYSTAL, SOUND_MARIMBA, SOUND_PIANO, SOUND_POP } from "./sounds";
 
 function localizeProviderName(prov: Pick<ProviderInfo, "name"> | null | undefined): string {
   const raw = prov?.name ?? "";
@@ -3146,10 +3147,10 @@ const DESKTOP_LIST_MAX_W = 400;
 const DESKTOP_LIST_COLLAPSE_THRESHOLD = 130;
 
 const REPLY_SOUND_PRESETS = [
-  { id: "crystal", label: "清脆琉璃", src: "/sounds/crystal.mp3" },
-  { id: "pop", label: "轻快气泡", src: "/sounds/pop.mp3" },
-  { id: "marimba", label: "温暖木琴", src: "/sounds/marimba.mp3" },
-  { id: "piano", label: "柔和钢琴", src: "/sounds/piano.mp3" },
+  { id: "crystal", label: "清脆琉璃", src: SOUND_CRYSTAL },
+  { id: "pop", label: "轻快气泡", src: SOUND_POP },
+  { id: "marimba", label: "温暖木琴", src: SOUND_MARIMBA },
+  { id: "piano", label: "柔和钢琴", src: SOUND_PIANO },
 ] as const;
 
 function resolveReplySoundPreset(id?: string | null) {
