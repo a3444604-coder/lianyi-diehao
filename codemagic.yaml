@@ -49,3 +49,128 @@ workflows:
           ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/
     artifacts:
       - src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+  ios-ipa:
+    name: iOS unsigned IPA (free M2)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - src-tauri/target
+        - node_modules
+    scripts:
+      - name: Install Rust and Go
+        script: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "PATH=$HOME/.cargo/bin:$PATH" >> $CM_ENV
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          brew list go >/dev/null 2>&1 || brew install go
+          for pkg in xcodegen libimobiledevice cocoapods; do brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"; done
+          rustc --version && go version && node --version && xcodebuild -version
+      - name: Install frontend dependencies
+        script: npm ci
+      - name: Generate app icon from user image
+        script: |
+          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
+          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
+          mkdir -p src-tauri/icons/ios
+          for sz in 20 29 40 58 60 76 80 87 120 152 167 180 1024; do sips -z $sz $sz /tmp/icon512.png --out src-tauri/icons/ios/AppIcon-${sz}x${sz}.png >/dev/null 2>&1 || true; done
+          ls src-tauri/icons/ios/ | head
+      - name: Build unsigned IPA
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          bash scripts/build-ios-ipa.sh
+          ls -lh src-tauri/target/ios/*.ipa
+    artifacts:
+      - src-tauri/target/ios/*.ipa
+  android-apk:
+    name: Android arm64 APK (free M2)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        NDK_VERSION: "28.2.13676358"
+        BUILD_TOOLS: "36.0.0"
+        SINGBOX_ANDROID_ABIS: "arm64-v8a"
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - src-tauri/target
+        - node_modules
+    scripts:
+      - name: Install Rust, Go, JDK
+        script: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "PATH=$HOME/.cargo/bin:$PATH" >> $CM_ENV
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-linux-android
+          brew list go >/dev/null 2>&1 || brew install go
+          brew list openjdk@17 >/dev/null 2>&1 || brew install openjdk@17
+          export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+          echo "JAVA_HOME=$JAVA_HOME" >> $CM_ENV
+          rustc --version && go version && "$JAVA_HOME/bin/java" -version
+      - name: Install Android SDK and NDK
+        script: |
+          export ANDROID_HOME="$HOME/Library/Android/sdk"
+          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          fi
+          export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $CM_ENV
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $CM_ENV
+      - name: Install frontend dependencies and init Android
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          npm ci
+          npm run tauri -- android init --ci --skip-targets-install
+      - name: Generate app icon from user image
+        script: |
+          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
+          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
+      - name: Build and sign APK (CI keystore)
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          npm run tauri -- android build --apk --target aarch64 --ci
+          unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' | head -n 1)
+          test -n "$unsigned"
+          keytool -genkeypair -v -keystore /tmp/diehao.keystore -alias diehao -keyalg RSA -keysize 2048 -validity 3650 -storepass diehao-ci -keypass diehao-ci -dname "CN=Diehao"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 "$unsigned" /tmp/aligned.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign --ks /tmp/diehao.keystore --ks-key-alias diehao --ks-pass pass:diehao-ci --key-pass pass:diehao-ci --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out diehao-android-arm64.apk /tmp/aligned.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose diehao-android-arm64.apk
+          ls -lh diehao-android-arm64.apk
+    artifacts:
+      - diehao-android-arm64.apk
+  windows-nsis:
+    name: Windows x64 NSIS (needs billing)
+    max_build_duration: 120
+    instance_type: windows_x2
+    cache:
+      cache_paths:
+        - node_modules
+    scripts:
+      - name: Install Rust
+        script: |
+          rustup target add x86_64-pc-windows-msvc
+          rustc --version
+          node --version
+      - name: Install frontend dependencies
+        script: npm ci
+      - name: Fetch sing-box sidecar
+        script: node scripts/fetch-sing-box.mjs --targets x86_64-pc-windows-msvc
+      - name: Build NSIS installer
+        script: |
+          npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
+    artifacts:
+      - src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe

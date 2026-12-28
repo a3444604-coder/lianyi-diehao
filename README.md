@@ -1,148 +1,74 @@
-# 叠号（Multi-Agent Account Manager）
+# 叠号（自用版）
 
-**简体中文** | [English](README.en.md)
+把多个 AI 平台账号装进一个应用：各自独立登录、互不串号，可拉群协作、按账号分代理、本地加密备份迁移。基于 Tauri 2，支持 macOS / Windows / Android / iOS。
 
-[![Website](https://img.shields.io/badge/Website-diehao.ldjx7.qzz.io-1556e8?style=flat-square)](https://diehao.ldjx7.qzz.io)
-[![Guide](https://img.shields.io/badge/Guide-图文教程-0ea5e9?style=flat-square)](https://diehao.ldjx7.qzz.io/guide)
-[![Release](https://img.shields.io/github/v/release/ldjx7/multi-agent-account-manager?style=flat-square&label=Release)](https://github.com/ldjx7/multi-agent-account-manager/releases)
-[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Android%20%7C%20iOS-2ea44f?style=flat-square)](#下载与安装)
-[![X](https://img.shields.io/badge/X-@ldjx__7-000000?style=flat-square&logo=x&logoColor=white)](https://x.com/ldjx_7)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
-[![LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-0064e0?style=flat-square)](https://linux.do/)
+这是基于开源项目 [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) 的自用修改版（Apache-2.0，见 [LICENSE](LICENSE)）。与原版的区别：
 
-> **官网**：[diehao.ldjx7.qzz.io](https://diehao.ldjx7.qzz.io) ｜ **小白图文教程**：[diehao.ldjx7.qzz.io/guide](https://diehao.ldjx7.qzz.io/guide) ｜ **Telegram**：[加入群聊](https://t.me/+MvesIGdQFGxiODk9) ｜ **QQ 3群**：**`1138663613`**
-
-[快速开始](#3-分钟快速开始) · [核心功能](#核心功能) · [界面预览](#界面预览) · [下载与安装](#下载与安装) · [本地开发](#本地开发)
-
-<!-- SPONSORS:START -->
-## 赞助商
-
-> 以下服务由第三方赞助提供，与叠号无从属或担保关系，请自行甄别。
-
-<table>
-  <tr>
-    <td align="center" width="410">
-      <a href="https://api.diehao.top/r/sp/yund_pro?src=readme" target="_blank" rel="noopener noreferrer"><img src="https://api.diehao.top/sponsors/yund-poster-wide.jpg?v=20261222" alt="YunD.Pro 云巅" width="360" /></a><br />
-      <a href="https://api.diehao.top/r/sp/yund_pro?src=readme" target="_blank" rel="noopener noreferrer"><strong>YunD.Pro 云巅</strong></a> <code>批发低至1元</code> · <a href="https://api.diehao.top/r/sp/yund_pro?src=readme" target="_blank" rel="noopener noreferrer">立即选购 ↗</a><br /><sub>叠号专属 Muse CK 号一键导入，AI 订阅代充 · 成品号 · 邮箱</sub>
-    </td>
-    <td align="center" width="410">
-      <a href="https://api.diehao.top/r/sp/pepeip?src=readme" target="_blank" rel="noopener noreferrer"><img src="https://api.diehao.top/sponsors/pepeip-poster-wide.jpg?v=20261222e" alt="PepeIP" width="360" /></a><br />
-      <a href="https://api.diehao.top/r/sp/pepeip?src=readme" target="_blank" rel="noopener noreferrer"><strong>PepeIP</strong></a> <code>赞助商</code> · <a href="https://api.diehao.top/r/sp/pepeip?src=readme" target="_blank" rel="noopener noreferrer">访问官网 ↗</a><br /><sub>海外原生静态住宅 IP 与跨境业务服务器资源，适用于跨境电商与海外业务环境</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="410">
-      <a href="https://api.diehao.top/r/sp/proxylane?src=readme" target="_blank" rel="noopener noreferrer"><img src="https://api.diehao.top/sponsors/proxylane-readme-zh.png?v=20261224" alt="ProxyLane" width="360" /></a><br />
-      <a href="https://api.diehao.top/r/sp/proxylane?src=readme" target="_blank" rel="noopener noreferrer"><strong>ProxyLane</strong></a> <code>7 折优惠</code> · <a href="https://api.diehao.top/r/sp/proxylane?src=readme" target="_blank" rel="noopener noreferrer">7 折获取 ↗</a><br /><sub>一账号一个静态家庭 IP，覆盖 20+ 国家，独享、租期内固定不变、不限流量，支持 HTTP / SOCKS5；另有覆盖 195 国的住宅代理池，支持 {session} 粘性会话，最长 72 小时，98.7% 的 IP 经 Scamalytics 评为低风险。优惠码 DIEHAO30 享 7 折，每个账号可用一次。</sub>
-    </td>
-    <td width="410"></td>
-  </tr>
-</table>
-<!-- SPONSORS:END -->
-
-## 加入交流群
-
-<table>
-  <tr>
-    <td align="center"><img src="public/community-qr-2.jpg" alt="叠号 QQ 交流 3群二维码" width="170" /><br/><sub><b>QQ 交流 3群</b><br/><code>1138663613</code></sub></td>
-    <td align="center"><img src="public/community-wechat-qr-2.jpg" alt="叠号微信交流 4群二维码" width="170" /><br/><sub><b>微信交流 4群</b><br/>扫码入群</sub></td>
-    <td align="center"><img src="public/community-qr.jpg" alt="作者 QQ 二维码" width="170" /><br/><sub><b>作者 QQ</b><br/><code>550964438</code></sub></td>
-    <td align="center"><img src="public/community-wechat-qr.jpg" alt="作者个人微信二维码" width="170" /><br/><sub><b>作者个人微信</b><br/>扫码添加</sub></td>
-  </tr>
-</table>
-
-> 问题反馈 · 许愿新平台 · 交流玩法｜[Telegram](https://t.me/+MvesIGdQFGxiODk9) · [X (`@ldjx_7`)](https://x.com/ldjx_7)
-
-## Token 赞助
-
-如果「叠号」帮你省下了时间，欢迎赞助一点 AI Token 续命 ☕（开源免费、纯属自愿，感谢支持！）
-
-<p>
-  <img src="public/sponsor-wechat.jpg" alt="微信支付二维码" width="170" />
-  <img src="public/sponsor-alipay.jpg" alt="支付宝二维码" width="170" />
-  <img src="public/sponsor-binance.png" alt="币安支付二维码" width="170" />
-</p>
-
----
-
-**叠号**是一款基于 Tauri 2 构建的跨平台 AI 多账号工作台（macOS / Windows / Android / iOS）。把多个平台的 AI 账号装进同一个应用，各自独立登录、互不串号，还能拉群协作、独立分 IP、同步到手机。
-
-## 3 分钟快速开始
-
-1. **装好打开**：从 [Releases](https://github.com/ldjx7/multi-agent-account-manager/releases) 下载对应安装包。macOS 若提示“已损坏”，拖进「应用程序」后执行 `xattr -rd com.apple.quarantine /Applications/叠号.app`；Windows 弹窗点「更多信息 → 仍要运行」。
-2. **添加第一个号**：左侧选平台 → 点右上角 **「+ 新增」** 登录。若 Google 登录被拦，在 Chrome 登录好后导出 Cookie 粘贴导入即可。
-3. **按需再开进阶**：号多怕串 IP → 用内置 **代理池**；想在手机上用 → **扫码同步**；想让几个 AI 一起干活 → **拉群**。
-
-> 完整图文步骤（含 Cookie 导入、代理池、Clash Verge 脚本、自建同步、控电脑与 MCP）见 **[官网教程](https://diehao.ldjx7.qzz.io/guide)**。
-
-## 支持平台
-
-| 平台 | 说明 |
-| --- | --- |
-| **Muse · Meta** | 独立隔离、原生协议直连、富媒体回传、额度与邮箱同步 |
-| **Hark** | 独立隔离、原生协议直连、浏览器 OAuth 登录、每日/每月额度同步 |
-| **Cue · Manus** | 原生流式协议、多角色（官方 Agent 同步 + 自定义角色不串聊）、积分同步 |
-| **小豆 · 豆包** | 纯协议直连（手机号验证码 / 扫码 / Cookie） |
-| **ChatGPT · Dot** | 官方 OAuth 登录、原生通道、5 小时 / 周限额与 Credits 同步 |
-| **Gemini · Google** | 支持 Cookie 导入接入 |
-| **自定义站点 / API / CLI** | 内置 ChatGPT、Claude、Gemini、DeepSeek、Kimi、Grok 预设，也支持任意 AI 网站与 OpenAI 兼容 API |
-
-## 核心功能
-
-- **多账号隔离 & 实时额度**：系统原生隔离容器，升级保留登录态（`v0.8+` SQLite 本地存储）；紧凑展示剩余额度与重置时间（桌面端悬浮 2 秒展开详情），支持轻量聊天 ↔ 网页窗口一键切换。
-- **多 AI 群聊 & 媒体解析**：支持 **并行讨论 / 评审流 / A2A 接力 / 指挥官派活** 4 种模式与 `@渠道` 自动切号；支持大视频拖拽上传（500MB 分片）、PDF / Word / Excel 文本提取与内联预览、跨端视频一键下载（移动端直存系统相册）。
-- **创作工作台 / 无限画布（Pro）**：支持多参考图生视频、自定义视频时长（最高 30s+），也可在单聊/群聊中直接让 AI 生成并驱动画布工作流。
-- **一键群发（桌面 + 移动端）**：设置页独立「一键群发」Tab（移动端「我」页直达），自动隐藏未登录渠道，支持预置/自定义提示词向所选渠道全部已登录账号并发发送。
-- **四端代理池（内置 sing-box）**：macOS / Windows / iOS / Android 均支持订阅解析、按 Muse / Hark / Cue 等目标平台连通性直测与热连接真实 RTT、绕过系统 TUN、Resin 动态换 IP 与二级中转；桌面端兼容 Clash Verge 多端口。
-- **端到端加密同步**：支持局域网扫码直传（3 分钟失效）、可选 Cloudflare 加密中转、Docker / CF Workers 自建 WebSocket 实时同步、WebDAV 与 `.maam` 加密备份，完整同步 Meta 子域 Cookie（只增不删合并）。
-- **本地 MCP 服务 & 控电脑**：桌面端内置 `127.0.0.1` Bearer 鉴权 MCP 服务（不暴露 Cookie），外部 Agent 可查询/调用各登录账号及画布工作流；支持 10 项桌面工具、高危审批、`Cmd/Ctrl+Shift+Esc` 急停与手机远程控电脑。
-- **扩展 · 消息通道 · 跨端体验**：Chrome / Edge 侧栏伴侣扩展（自动热更新）、微信 iLink / QQ 机器人、Markdown 全局笔记本；四端暗色主题与 Liquid Glass 外观、免费翻译、Android 16KB 页对齐与 iOS 中文系统弹窗。
-
-## 界面预览
-
-<p align="center">
-  <img src="docs/screenshots/desktop-v05-overview.png" alt="桌面端主界面" width="90%" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/desktop-group-chat.png" alt="多 AI 群聊" width="49%" />
-  <img src="docs/screenshots/desktop-v05-proxy-pool.png" alt="内置路由器代理池" width="49%" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/android-muse-accounts.png" alt="移动端账号与额度" width="210" />
-  <img src="docs/screenshots/android-muse-chat.png" alt="移动端独立对话" width="210" />
-  <img src="docs/screenshots/desktop-v05-cue-roles.png" alt="Cue 多角色" width="380" />
-</p>
+- 删除遥测、热更新、云同步、IM 通道、MCP 桥、福利抽奖、赞助与公告拉取，不连接原作者服务器；对应 UI 入口已隐藏。
+- 保留并恢复：多账号隔离、群聊、额度查看、代理池（sing-box 订阅解析/测速/本地运行）、本地加密备份导出导入。
+- 应用标识 `com.lianyi.diehao`，覆盖安装不丢数据；新装为空数据，不含任何人的账号信息。
 
 ## 下载与安装
 
-前往 [GitHub Releases](https://github.com/ldjx7/multi-agent-account-manager/releases) 下载（覆盖安装保留所有账号）：
+到本仓库 Releases 下载对应平台包。所有包均未做商业代码签名，系统会弹安全提示，按下面处理：
 
-| 平台 | 文件 | 说明 |
+| 平台 | 包 | 安装 |
 | --- | --- | --- |
-| macOS | `account-manager-macos-universal.dmg` | Apple Silicon & Intel（macOS 14+）；先拖进 `/Applications`，遇拦截执行 `xattr -rd com.apple.quarantine /Applications/叠号.app` |
-| Windows | `account-manager-windows-x64-setup.exe` | x64（Win 10 / 11）；遇 SmartScreen 点「更多信息 → 仍要运行」，Win10 精简版需装 WebView2 |
-| Android | `account-manager-android-universal-release.apk` | Android 7.0+（16KB 页对齐，兼容 Android 15/16）；允许未知来源安装，支持应用内校验更新 |
-| iOS | `account-manager-ios-unsigned.ipa` | iOS 17.0+ 未签名包（简体中文系统弹窗），需用 Sideloadly / SideStore / AltStore 自签 |
-| 浏览器扩展 | `account-manager-browser-extension.zip` | Chrome / Edge 开启开发者模式解压拖入 |
+| macOS（Intel） | `.dmg` | 拖进「应用程序」；提示“已损坏/无法验证”时执行 `xattr -rd com.apple.quarantine /Applications/叠号.app` 后再打开 |
+| Windows x64 | `-setup.exe` | SmartScreen 弹窗点「更多信息 → 仍要运行」 |
+| Android（arm64） | `.apk` | 允许“安装未知应用”后直接装；每次构建签名不同，升级前先卸载旧版（先导出备份） |
+| iOS | 未签名 `.ipa` | 不能直接装，需自签：AltStore / SideStore / 爱思助手等用自己的 Apple ID 签名后安装，免费签名 7 天过期需续签 |
 
-> 自建实时同步镜像：`ghcr.io/ldjx7/diehao-sync-server:latest`（[`sync-server/`](sync-server)）｜[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ldjx7/multi-agent-account-manager/tree/main/sync-server-cf)
+## 快速开始
 
-## 本地开发
+1. 左侧选平台，点「+ 新增」登录账号。Google 登录被拦时，在 Chrome 登录好后导出 Cookie 粘贴导入。
+2. 每个账号独立会话，切换不串号；可给账号改备注名区分。
+3. 需要几个 AI 一起干活时拉群协作；额度在账号列表查看。
 
-环境：Node.js 22+、Rust 1.85+、Go 1.25+（移动端 sing-box）、Android SDK/NDK 26+（Android）、macOS + Xcode（iOS）。
+## 代理池
+
+账号多怕同 IP 限流时用代理池（一账号一节点）：
+
+1. 账号管理页顶部点「代理池」→「新建代理池」。
+2. 填订阅链接点「拉取解析」，或切「手动节点」填 `vmess://` / `vless://` / `ss://` / `trojan://` / `hysteria2://` / `tuic://` / `anytls://` / `http://` / `socks5://` 节点。
+3. 勾选要分配的账号并保存；可点「测速」看节点延迟。代理只在本机随机端口供绑定账号使用，不改系统代理。
+4. 也可给单个账号填独立代理（HTTP / HTTPS / SOCKS5），或开「全局前置线路代理」做二级中转。
+
+订阅链接只会发往你自己填的地址拉取节点，不上报任何服务器。订阅链接含个人令牌，不要发给别人。
+
+## 备份与迁移（电脑 ↔ 手机共享数据）
+
+数据全部存本地，不上传。换设备或给手机同步账号设置，用本地加密备份：
+
+1. 导出：同步 → 文件导入导出 → 「导出加密备份（.maam）」，设口令（至少 4 位）点「导出备份」。包含账号、时区、群聊与 Cookie 登录态；要带代理配置先打开对应开关。
+2. 把 `.maam` 文件传到另一台设备（微信/数据线/网盘均可，文件已 AES-256-GCM 加密）。
+3. 导入：同一页面「导入并解密备份」，选文件输口令。导入是合并，不删除本机已有账号。
+4. 口令忘了无法找回；备份文件和口令不要一起发给别人。
+
+覆盖安装新版（同一应用标识）数据自动保留，备份只是保险。
+
+## 常见问题
+
+- **打开提示已损坏（macOS）**：未签名应用被隔离，按上面 `xattr` 命令处理。
+- **代理池拉取失败**：先确认订阅链接在浏览器能打开；节点测速全红多半是本机网络或订阅过期。
+- **iOS 装不上**：未签名 ipa 必须自签；免费 Apple ID 签名 7 天过期，过期重签即可，数据一般保留（先备份更稳）。
+- **Android 升级装不上**：签名不一致，先导出备份、卸载旧版、装新版、导入备份。
+
+## 本地开发与构建
 
 ```bash
 npm ci
-npm run tauri -- dev
-npm run tauri -- build
-bash scripts/build-ios-ipa.sh
-cd sync-server && docker compose up -d
-cd sync-server-cf && npx wrangler deploy
+npm run tauri dev      # 开发
+npm run tauri build    # 本机平台打包
 ```
 
-## 参考与许可
+云构建见 `codemagic.yaml`：`macos-dmg`（Intel dmg）、`ios-ipa`（未签名 ipa）、`android-apk`（arm64 apk）跑免费 Mac mini M2；`windows-nsis` 需 Codemagic 付费 Windows 实例（`windows_x2`，免费档不可用）。
 
-- 参考项目：[qybaihe/botark](https://github.com/qybaihe/botark)（原生协议思路）、[Resinat/Resin](https://github.com/Resinat/Resin)（粘性代理路由）。
-- 基于 [Apache-2.0](LICENSE) 开源，感谢 [LINUX DO](https://linux.do/) 社区。Releases 同时提供官方版与纯开源社区版（`account-manager-community-*`）；构建差异、网络请求清单及校验方式见 [PRIVACY.md](PRIVACY.md)。
+## 联系方式
+
+- 微信：`lhj1277834`
+- QQ：`1277834`
+
+## 许可
+
+Apache-2.0。原项目版权归原作者所有，本仓库保留 LICENSE 与归属声明；修改部分同以 Apache-2.0 发布。sing-box 二进制来自官方 [SagerNet/sing-box](https://github.com/SagerNet/sing-box) 发布，构建时校验 SHA256。
