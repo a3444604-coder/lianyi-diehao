@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
+import { APP_LOGO, CUE_LOGO, DOT_LOGO, GEMINI_LOGO, HARK_LOGO, MUSE_LOGO, XIAODOU_LOGO } from "./logos";
 
 function localizeProviderName(prov: Pick<ProviderInfo, "name"> | null | undefined): string {
   const raw = prov?.name ?? "";
@@ -2328,12 +2329,12 @@ const directAttachedFiles: Record<string, DirectDraftAttachment[]> = {};
 type ProviderLogoSpec = { src: string; fullBleed: boolean; monoDark?: boolean };
 
 const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
-  muse: { src: "/logos/muse.png", fullBleed: true },
-  hark: { src: "/logos/hark.svg", fullBleed: false, monoDark: true },
-  cue: { src: "/logos/cue.png", fullBleed: true },
-  xiaodou: { src: "/logos/xiaodou.png", fullBleed: true },
-  dot: { src: "/logos/dot.png", fullBleed: false },
-  gemini: { src: "/logos/gemini.svg", fullBleed: true },
+  muse: { src: MUSE_LOGO, fullBleed: true },
+  hark: { src: HARK_LOGO, fullBleed: false, monoDark: true },
+  cue: { src: CUE_LOGO, fullBleed: true },
+  xiaodou: { src: XIAODOU_LOGO, fullBleed: true },
+  dot: { src: DOT_LOGO, fullBleed: false },
+  gemini: { src: GEMINI_LOGO, fullBleed: true },
 };
 
 const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "gemini"]);
@@ -6846,7 +6847,7 @@ function bindInlineProxySponsorRoots(): void {
 }
 
 function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="${tHtml("叠号")}" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+  return `<img class="${className}" src="${APP_LOGO}" alt="${tHtml("叠号")}" draggable="false" />`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -9843,7 +9844,7 @@ function resolveAccountAvatarUrl(
     }
     return acc.avatarUrl;
   }
-  if (acc?.providerId === "dot") return "/logos/dot.png";
+  if (acc?.providerId === "dot") return DOT_LOGO;
   return undefined;
 }
 
@@ -36010,7 +36011,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
       const src = target.getAttribute("src") || "";
-      if (src.startsWith("/logos/")) return;
+      if (src.startsWith("data:image/")) return;
       const fallbackText = (target.dataset.avatarFallback || "#").trim() || "#";
       const parent = target.parentElement;
       if (!parent) return;
