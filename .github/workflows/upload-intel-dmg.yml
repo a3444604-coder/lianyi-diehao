@@ -1,0 +1,25 @@
+name: upload-intel-dmg
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_url:
+        description: Codemagic artifact zip URL
+        required: true
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Codemagic artifact and upload dmg to Release v0.9.15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_URL: ${{ inputs.artifact_url }}
+        run: |
+          curl -fsSL -o artifacts.zip "$ARTIFACT_URL"
+          unzip -o artifacts.zip
+          find . -name '*.dmg' -ls
+          DMG=$(find . -name '*.dmg' | head -1)
+          cp "$DMG" diehao-mac-intel.dmg
+          gh release upload v0.9.15 diehao-mac-intel.dmg --clobber
