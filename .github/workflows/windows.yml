@@ -50,8 +50,12 @@ jobs:
       - name: Generate app icons
         shell: pwsh
         run: |
-          node -e "const fs=require('fs');const b=fs.readFileSync('src-tauri/icons/icon-source.b64.txt','utf8').replace(/\\s/g,'');fs.writeFileSync('app-icon.png',Buffer.from(b,'base64'));"
+          node -e "const fs=require('fs');const b=fs.readFileSync('src-tauri/icons/icon-source.b64.txt','utf8');fs.writeFileSync('app-icon.png',Buffer.from(b,'base64'));"
           npx tauri icon app-icon.png
+          New-Item -ItemType Directory -Force browser-extension/icons | Out-Null
+          Copy-Item src-tauri/icons/32x32.png browser-extension/icons/32.png -Force
+          Copy-Item src-tauri/icons/128x128.png browser-extension/icons/64.png -Force
+          Copy-Item src-tauri/icons/128x128.png browser-extension/icons/128.png -Force
 
       - name: Build NSIS installer
         run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
@@ -62,4 +66,3 @@ jobs:
           name: windows-nsis
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
           if-no-files-found: error
-
