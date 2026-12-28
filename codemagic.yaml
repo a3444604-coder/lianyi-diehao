@@ -19,12 +19,11 @@ workflows:
           rustc --version && cargo --version && node --version
       - name: Install frontend dependencies
         script: npm ci
+      - name: Generate app icons from user image
+        script: bash scripts/generate-icons.sh
       - name: Fetch real sing-box sidecar (official SagerNet, checksum pinned)
         script: |
-          mkdir -p src-tauri/binaries browser-extension/icons
-          cp src-tauri/icons/32x32.png browser-extension/icons/32.png
-          cp src-tauri/icons/128x128.png browser-extension/icons/64.png
-          cp src-tauri/icons/128x128.png browser-extension/icons/128.png
+          mkdir -p src-tauri/binaries
           curl -fsSL -o /tmp/sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.12.24/sing-box-1.12.24-darwin-amd64.tar.gz
           echo "df1a1df094aef7783405b31c2c10c375433bc7fef367d2e1836c18c9d81965e7  /tmp/sing-box.tar.gz" | shasum -a 256 -c -
           tar -xzf /tmp/sing-box.tar.gz -C /tmp
@@ -32,14 +31,6 @@ workflows:
           chmod +x src-tauri/binaries/sing-box-x86_64-apple-darwin
           file src-tauri/binaries/sing-box-x86_64-apple-darwin
           ls -lh src-tauri/icons/icon.icns
-      - name: Generate app icon from user image
-        script: |
-          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
-          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
-          rm -rf /tmp/icon.iconset && mkdir -p /tmp/icon.iconset
-          for sz in 16 32 128 256 512; do sips -z $sz $sz /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}.png >/dev/null; sips -z $((sz*2)) $((sz*2)) /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}@2x.png >/dev/null; done
-          iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
-          ls -lh src-tauri/icons/icon.icns src-tauri/icons/icon.png
       - name: Build Intel dmg
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -75,13 +66,8 @@ workflows:
           rustc --version && go version && node --version && xcodebuild -version
       - name: Install frontend dependencies
         script: npm ci
-      - name: Generate app icon from user image
-        script: |
-          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
-          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
-          mkdir -p src-tauri/icons/ios
-          for sz in 20 29 40 58 60 76 80 87 120 152 167 180 1024; do sips -z $sz $sz /tmp/icon512.png --out src-tauri/icons/ios/AppIcon-${sz}x${sz}.png >/dev/null 2>&1 || true; done
-          ls src-tauri/icons/ios/ | head
+      - name: Generate app icons from user image
+        script: bash scripts/generate-icons.sh
       - name: Build unsigned IPA
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -130,15 +116,13 @@ workflows:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" "platform-tools"
           echo "ANDROID_HOME=$ANDROID_HOME" >> $CM_ENV
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $CM_ENV
+      - name: Generate app icons from user image
+        script: bash scripts/generate-icons.sh
       - name: Install frontend dependencies and init Android
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
           npm ci
           npm run tauri -- android init --ci --skip-targets-install
-      - name: Generate app icon from user image
-        script: |
-          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
-          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
       - name: Build and sign APK (CI keystore)
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
