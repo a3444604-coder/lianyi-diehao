@@ -1,0 +1,65 @@
+name: Windows NSIS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-nsis:
+    name: Windows x64 NSIS
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Fetch official sing-box Windows sidecar
+        run: node scripts/fetch-sing-box.mjs --targets x86_64-pc-windows-msvc
+
+      - name: Verify sing-box sidecar
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe"
+          if (-not (Test-Path $exe)) { throw "sing-box sidecar not found: $exe" }
+          Get-Item $exe | Format-List Name, Length
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+          & $exe version
+          if ($LASTEXITCODE -ne 0) { throw "sing-box version check failed" }
+
+      - name: Generate app icons
+        shell: pwsh
+        run: |
+          node -e "const fs=require('fs');const b=fs.readFileSync('src-tauri/icons/icon-source.b64.txt','utf8').replace(/\\s/g,'');fs.writeFileSync('app-icon.png',Buffer.from(b,'base64'));"
+          npx tauri icon app-icon.png
+
+      - name: Build NSIS installer
+        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Upload NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-nsis
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
