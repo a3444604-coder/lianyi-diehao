@@ -1,0 +1,34 @@
+name: build-macos-intel-release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - run: npm ci
+      - run: bash scripts/generate-icons.sh
+      - name: Fetch sing-box sidecar (darwin-amd64)
+        run: |
+          mkdir -p src-tauri/binaries
+          curl -fsSL -o /tmp/sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.12.24/sing-box-1.12.24-darwin-amd64.tar.gz
+          echo "df1a1df094aef7783405b31c2c10c375433bc7fef367d2e1836c18c9d81965e7  /tmp/sing-box.tar.gz" | shasum -a 256 -c -
+          tar -xzf /tmp/sing-box.tar.gz -C /tmp
+          cp /tmp/sing-box-1.12.24-darwin-amd64/sing-box src-tauri/binaries/sing-box-x86_64-apple-darwin
+          chmod +x src-tauri/binaries/sing-box-x86_64-apple-darwin
+      - run: npx tauri build --target x86_64-apple-darwin --bundles dmg
+      - name: Upload dmg to Release v0.9.15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/
+          cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg diehao-mac-intel.dmg
+          gh release upload v0.9.15 diehao-mac-intel.dmg --clobber
