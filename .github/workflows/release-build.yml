@@ -39,12 +39,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - name: Install frontend dependencies
-        run: npm ci
-      - name: Generate app icons
-        run: npx tauri icon src-tauri/icons/icon.png
-      - name: Fetch sing-box sidecar
-        run: node scripts/fetch-sidecar.mjs ${{ matrix.target }}
+      - run: npm ci
+      - run: npx tauri icon src-tauri/icons/icon.png
+      - run: node scripts/fetch-sidecar.mjs ${{ matrix.target }}
       - name: Build dmg
         run: npx tauri build --target ${{ matrix.target }} --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-${{ matrix.target }}":"sing-box"}}}'
       - name: Upload dmg to Release
@@ -63,11 +60,11 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
   android:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     env:
-      ANDROID_HOME: /Users/runner/Library/Android/sdk
-      ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
-      NDK_HOME: /Users/runner/Library/Android/sdk/ndk/28.2.13676358
+      ANDROID_HOME: /home/runner/Android/Sdk
+      ANDROID_SDK_ROOT: /home/runner/Android/Sdk
+      NDK_HOME: /home/runner/Android/Sdk/ndk/28.2.13676358
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,19 +87,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$ANDROID_HOME/cmdline-tools"
-          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip
+          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
           mv /tmp/cmdtools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmdline-tools;latest"
-      - name: Install frontend dependencies
-        run: npm ci
-      - name: Generate app icons
-        run: npx tauri icon src-tauri/icons/icon.png
+      - run: npm ci
+      - run: npx tauri icon src-tauri/icons/icon.png
       - name: Build Android APK
         run: |
           set -euo pipefail
-          export JAVA_HOME=$(/usr/libexec/java_home -v 17)
           npx tauri android init --ci || true
           echo "sdk.dir=$ANDROID_HOME" > src-tauri/gen/android/local.properties
           npx tauri android build --apk --target aarch64 --config '{"bundle":{"resources":{"binaries/sing-box-aarch64-linux-android":"sing-box"}}}'
@@ -119,7 +113,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/diehao.keystore --ks-pass pass:diehao123 --key-pass pass:diehao123 --out diehao-android-arm64.apk "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose diehao-android-arm64.apk
           ls -lh diehao-android-arm64.apk
-          shasum -a 256 diehao-android-arm64.apk
+          sha256sum diehao-android-arm64.apk
           gh release upload "${{ inputs.release_tag }}" diehao-android-arm64.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
