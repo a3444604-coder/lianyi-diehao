@@ -203,3 +203,16 @@ workflows:
           npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
     artifacts:
       - src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+
+  push-test:
+    name: Push test
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Push test file
+        script: |
+          echo hello > /tmp/push-test.txt
+          bash scripts/push-release-branch.sh /tmp/push-test.txt push-test.txt release-push-test
+    artifacts:
+      - /tmp/push-test.txt
+
+      
