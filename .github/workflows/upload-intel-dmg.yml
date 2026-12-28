@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       artifact_url:
-        description: Direct artifact URL (Codemagic); leave empty when source_run_id is set
+        description: Codemagic artifact URL; leave empty when source_run_id is set
         required: false
         type: string
       source_run_id:
@@ -13,10 +13,10 @@ on:
       source_artifact_name:
         description: Artifact name in source run
         required: false
-        default: diehao-windows-nsis
+        default: windows-nsis
         type: string
       filename:
-        description: Release asset filename, e.g. diehao-android.apk
+        description: Release asset filename, e.g. diehao-android-arm64.apk
         required: true
         type: string
       release_tag:
@@ -43,6 +43,7 @@ jobs:
       - name: Prepare and upload asset to Release
         env:
           GH_TOKEN: ${{ github.token }}
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
           ARTIFACT_URL: ${{ inputs.artifact_url }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
           FILENAME: ${{ inputs.filename }}
@@ -58,7 +59,16 @@ jobs:
             cp "$found" "out/$FILENAME"
           else
             test -n "$ARTIFACT_URL"
-            curl -fsSL -o /tmp/download "$ARTIFACT_URL"
+            download_url="$ARTIFACT_URL"
+            case "$ARTIFACT_URL" in
+              https://api.codemagic.io/artifacts/*)
+                if [ -n "${CODEMAGIC_API_TOKEN:-}" ]; then
+                  download_url=$(curl -fsSL -X POST -H "Content-Type: application/json" -H "x-auth-token: $CODEMAGIC_API_TOKEN" -d '{"expiresAt": 4102444800}' "$ARTIFACT_URL/public-url" | python3 -c 'import sys,json; print(json.load(sys.stdin)["url"])')
+                  echo "Generated Codemagic public artifact URL"
+                fi
+                ;;
+            esac
+            curl -fsSL -o /tmp/download "$download_url"
             ls -lh /tmp/download
             case "$ARTIFACT_URL" in
               *.zip|*.zip\?*)
