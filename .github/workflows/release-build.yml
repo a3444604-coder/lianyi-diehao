@@ -40,7 +40,8 @@ jobs:
         with:
           go-version: stable
       - run: npm ci
-      - run: npx tauri icon src-tauri/icons/icon.png
+      - name: Generate icons
+        run: python3 -c "import base64;open('/tmp/icon-source.png','wb').write(base64.b64decode(open('src-tauri/icons/icon-source.b64.txt').read()))" && npx tauri icon /tmp/icon-source.png
       - run: node scripts/fetch-sidecar.mjs ${{ matrix.target }}
       - name: Build dmg
         run: npx tauri build --target ${{ matrix.target }} --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-${{ matrix.target }}":"sing-box"}}}'
@@ -93,7 +94,8 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmdline-tools;latest"
       - run: npm ci
-      - run: npx tauri icon src-tauri/icons/icon.png
+      - name: Generate icons
+        run: python3 -c "import base64;open('/tmp/icon-source.png','wb').write(base64.b64decode(open('src-tauri/icons/icon-source.b64.txt').read()))" && npx tauri icon /tmp/icon-source.png
       - name: Build Android APK
         run: |
           set -euo pipefail
