@@ -96,6 +96,7 @@ jobs:
       - run: npm ci
       - name: Generate icons
         run: python3 -c "import base64;open('/tmp/icon-source.png','wb').write(base64.b64decode(open('src-tauri/icons/icon-source.b64.txt').read()))" && npx tauri icon /tmp/icon-source.png
+      - run: node scripts/fetch-sidecar.mjs aarch64-linux-android
       - name: Build Android APK
         run: |
           set -euo pipefail
