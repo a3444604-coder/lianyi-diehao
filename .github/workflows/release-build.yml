@@ -1,0 +1,129 @@
+name: release-build
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to build
+        required: false
+        default: 1aa2a93dd3ee80e015628dd7888a893064ccaad4
+        type: string
+      release_tag:
+        description: Release tag to upload to
+        required: false
+        default: v0.9.15
+        type: string
+permissions:
+  contents: write
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            asset: diehao-mac-arm64.dmg
+          - target: x86_64-apple-darwin
+            asset: diehao-mac-intel.dmg
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Generate app icons
+        run: npx tauri icon src-tauri/icons/icon.png
+      - name: Fetch sing-box sidecar
+        run: node scripts/fetch-sidecar.mjs ${{ matrix.target }}
+      - name: Build dmg
+        run: npx tauri build --target ${{ matrix.target }} --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-${{ matrix.target }}":"sing-box"}}}'
+      - name: Upload dmg to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dmg=$(find "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -name '*.dmg' | head -1)
+          test -n "$dmg"
+          cp "$dmg" "${{ matrix.asset }}"
+          ls -lh "${{ matrix.asset }}"
+          sha256sum "${{ matrix.asset }}" || shasum -a 256 "${{ matrix.asset }}"
+          gh release upload "${{ inputs.release_tag }}" "${{ matrix.asset }}" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+  android:
+    runs-on: macos-14
+    env:
+      ANDROID_HOME: /Users/runner/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
+      NDK_HOME: /Users/runner/Library/Android/sdk/ndk/28.2.13676358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install Android SDK
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip
+          unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+          mv /tmp/cmdtools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmdline-tools;latest"
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Generate app icons
+        run: npx tauri icon src-tauri/icons/icon.png
+      - name: Build Android APK
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+          npx tauri android init --ci || true
+          echo "sdk.dir=$ANDROID_HOME" > src-tauri/gen/android/local.properties
+          npx tauri android build --apk --target aarch64 --config '{"bundle":{"resources":{"binaries/sing-box-aarch64-linux-android":"sing-box"}}}'
+          find src-tauri/gen/android -name '*.apk' -ls
+      - name: Sign and upload APK to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=$(find src-tauri/gen/android -path '*release*' -name '*.apk' | head -1)
+          if [ -z "$apk" ]; then apk=$(find src-tauri/gen/android -name '*.apk' | head -1); fi
+          test -n "$apk"
+          keytool -genkeypair -v -keystore /tmp/diehao.keystore -alias diehao -keyalg RSA -keysize 2048 -validity 10000 -storepass diehao123 -keypass diehao123 -dname "CN=diehao, OU=diehao, O=diehao, L=diehao, S=diehao, C=CN"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/diehao.keystore --ks-pass pass:diehao123 --key-pass pass:diehao123 --out diehao-android-arm64.apk "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose diehao-android-arm64.apk
+          ls -lh diehao-android-arm64.apk
+          shasum -a 256 diehao-android-arm64.apk
+          gh release upload "${{ inputs.release_tag }}" diehao-android-arm64.apk --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diehao-android-arm64.apk
+          path: diehao-android-arm64.apk
