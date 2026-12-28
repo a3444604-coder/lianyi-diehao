@@ -93,12 +93,12 @@ jobs:
           mv /tmp/cmdtools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmdline-tools;latest"
+      - run: npm ci
       - name: Generate icons
         run: python3 -c "import base64;open('/tmp/icon-source.png','wb').write(base64.b64decode(open('src-tauri/icons/icon-source.b64.txt').read()))" && npx tauri icon /tmp/icon-source.png
       - name: Init Android
         run: |
           set -euo pipefail
-          npm ci
           npm run tauri -- android init --ci --skip-targets-install
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > src-tauri/gen/android/local.properties
       - name: Build Android APK
