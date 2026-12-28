@@ -152,6 +152,21 @@ if "CFBundleIcons:" not in text:
     if launch_anchor in text:
         text = text.replace(launch_anchor, launch_anchor + icons_block, 1)
 
+# Link the account-session Swift plugin (provides init_plugin_account_session);
+# cargo static-lib build drops the plugin link directives, so add it to XcodeGen spec.
+if "tauri-plugin-account-session" not in text:
+    pkg_block = "  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n"
+    if "\npackages:\n" in text:
+        text = text.replace("\npackages:\n", "\npackages:\n" + pkg_block, 1)
+    elif text.startswith("packages:\n"):
+        text = text.replace("packages:\n", "packages:\n" + pkg_block, 1)
+    else:
+        text = text.replace("\ntargets:\n", "\npackages:\n" + pkg_block + "\ntargets:\n", 1)
+    anchor = "      - sdk: WebKit.framework\n"
+    dep = "      - package: tauri-plugin-account-session\n        product: tauri-plugin-account-session\n"
+    if anchor in text:
+        text = text.replace(anchor, anchor + dep, 1)
+
 if text != orig:
     path.write_text(text, encoding="utf-8")
 PY

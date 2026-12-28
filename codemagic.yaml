@@ -36,8 +36,8 @@ workflows:
           export PATH="$HOME/.cargo/bin:$PATH"
           npx tauri build --target x86_64-apple-darwin --bundles dmg
           ls -lh src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/
-          file src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/*
-          ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/
+          file src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/* || true
+          ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/ || true
     artifacts:
       - src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
   macos-dmg-arm64:
@@ -72,7 +72,7 @@ workflows:
           export PATH="$HOME/.cargo/bin:$PATH"
           npx tauri build --target aarch64-apple-darwin --bundles dmg
           ls -lh src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
-          file src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/*
+          file src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/* || true
     artifacts:
       - src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
   ios-ipa:
@@ -140,6 +140,7 @@ workflows:
       - name: Install Android SDK and NDK
         script: |
           export ANDROID_HOME="$HOME/Library/Android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             mkdir -p "$ANDROID_HOME/cmdline-tools"
             curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip
@@ -150,17 +151,24 @@ workflows:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" "platform-tools"
           echo "ANDROID_HOME=$ANDROID_HOME" >> $CM_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $CM_ENV
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $CM_ENV
       - name: Generate app icons from user image
         script: bash scripts/generate-icons.sh
       - name: Install frontend dependencies and init Android
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
+          export ANDROID_HOME="$HOME/Library/Android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           npm ci
           npm run tauri -- android init --ci --skip-targets-install
+          if [ -f src-tauri/gen/android/local.properties ]; then printf 'sdk.dir=%s\n' "$ANDROID_HOME" > src-tauri/gen/android/local.properties; fi
       - name: Build and sign APK (CI keystore)
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
+          export ANDROID_HOME="$HOME/Library/Android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if [ -f src-tauri/gen/android/local.properties ]; then printf 'sdk.dir=%s\n' "$ANDROID_HOME" > src-tauri/gen/android/local.properties; fi
           npm run tauri -- android build --apk --target aarch64 --ci
           unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' | head -n 1)
           test -n "$unsigned"
