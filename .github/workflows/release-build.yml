@@ -12,6 +12,11 @@ on:
         required: false
         default: v0.9.15
         type: string
+      build_android:
+        description: Also build Android
+        required: false
+        default: 'false'
+        type: string
 permissions:
   contents: write
 jobs:
@@ -22,9 +27,11 @@ jobs:
         include:
           - target: aarch64-apple-darwin
             asset: diehao-mac-arm64.dmg
+            runner: macos-15
           - target: x86_64-apple-darwin
             asset: diehao-mac-intel.dmg
-    runs-on: macos-latest
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +67,7 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
   android:
+    if: ${{ inputs.build_android == 'true' }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /home/runner/Android/Sdk
