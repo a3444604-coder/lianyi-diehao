@@ -40,6 +40,41 @@ workflows:
           ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/
     artifacts:
       - src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+  macos-dmg-arm64:
+    name: macOS Apple Silicon dmg (free M2)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - src-tauri/target
+        - node_modules
+    scripts:
+      - name: Install Rust
+        script: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "PATH=$HOME/.cargo/bin:$PATH" >> $CM_ENV
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-darwin
+          rustc --version && cargo --version && node --version
+      - name: Install frontend dependencies
+        script: npm ci
+      - name: Generate app icons from user image
+        script: bash scripts/generate-icons.sh
+      - name: Fetch real sing-box sidecar (official SagerNet darwin-arm64)
+        script: |
+          node scripts/fetch-sing-box.mjs --targets aarch64-apple-darwin
+          file src-tauri/binaries/sing-box-aarch64-apple-darwin
+          ls -lh src-tauri/icons/icon.icns
+      - name: Build Apple Silicon dmg
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          npx tauri build --target aarch64-apple-darwin --bundles dmg
+          ls -lh src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
+          file src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/*
+    artifacts:
+      - src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
   ios-ipa:
     name: iOS unsigned IPA (free M2)
     max_build_duration: 120
