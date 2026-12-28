@@ -32,6 +32,14 @@ workflows:
           chmod +x src-tauri/binaries/sing-box-x86_64-apple-darwin
           file src-tauri/binaries/sing-box-x86_64-apple-darwin
           ls -lh src-tauri/icons/icon.icns
+      - name: Generate app icon from user image
+        script: |
+          base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
+          for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do set -- $spec; sips -z $1 $1 /tmp/icon512.png --out src-tauri/icons/$2 >/dev/null; done
+          rm -rf /tmp/icon.iconset && mkdir -p /tmp/icon.iconset
+          for sz in 16 32 128 256 512; do sips -z $sz $sz /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}.png >/dev/null; sips -z $((sz*2)) $((sz*2)) /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}@2x.png >/dev/null; done
+          iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
+          ls -lh src-tauri/icons/icon.icns src-tauri/icons/icon.png
       - name: Build Intel dmg
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
