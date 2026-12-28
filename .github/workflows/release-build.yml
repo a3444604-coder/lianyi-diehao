@@ -24,7 +24,7 @@ jobs:
             asset: diehao-mac-arm64.dmg
           - target: x86_64-apple-darwin
             asset: diehao-mac-intel.dmg
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,14 +56,14 @@ jobs:
           test -n "$dmg"
           cp "$dmg" "${{ matrix.asset }}"
           ls -lh "${{ matrix.asset }}"
-          sha256sum "${{ matrix.asset }}" || shasum -a 256 "${{ matrix.asset }}"
+          shasum -a 256 "${{ matrix.asset }}"
           gh release upload "${{ inputs.release_tag }}" "${{ matrix.asset }}" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
   android:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       ANDROID_HOME: /Users/runner/Library/Android/sdk
       ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
@@ -100,8 +100,6 @@ jobs:
       - name: Generate app icons
         run: npx tauri icon src-tauri/icons/icon.png
       - name: Build Android APK
-        env:
-          JAVA_HOME: ${{ env.JAVA_HOME }}
         run: |
           set -euo pipefail
           export JAVA_HOME=$(/usr/libexec/java_home -v 17)
