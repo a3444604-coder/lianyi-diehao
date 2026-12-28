@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+rustup component add llvm-tools-preview
 
 unset HOMEBREW_ASK
 export IPHONEOS_DEPLOYMENT_TARGET="16.0"
@@ -17,7 +18,7 @@ if [ -d "$ROOT_DIR/src-tauri/icons/ios" ] && [ -d "$ROOT_DIR/src-tauri/gen/apple
   cp -f "$ROOT_DIR/src-tauri/icons/ios/"*.png "$ROOT_DIR/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/"
 fi
 
-cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
+cargo rustc --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol --crate-type staticlib
 
 LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libmulti_agent_account_manager_lib.a"
 LIB_DST_DIR="$ROOT_DIR/src-tauri/gen/apple/Externals/arm64/release"
