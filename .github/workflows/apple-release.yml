@@ -1,0 +1,49 @@
+name: apple-release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios
+      - run: npm ci
+      - run: bash scripts/generate-icons.sh
+      - name: Build macOS arm64 dmg and upload
+        run: |
+          set -euo pipefail
+          node scripts/fetch-sing-box.mjs --targets aarch64-apple-darwin
+          npm run tauri -- build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-aarch64-apple-darwin":"sing-box"}}}'
+          dmg=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name '*.dmg' | head -1)
+          cp "$dmg" diehao-mac-arm64.dmg
+          gh release upload v0.9.15 diehao-mac-arm64.dmg --clobber
+      - name: Build macOS Intel dmg and upload
+        run: |
+          set -euo pipefail
+          node scripts/fetch-sing-box.mjs --targets x86_64-apple-darwin
+          npm run tauri -- build --target x86_64-apple-darwin --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-x86_64-apple-darwin":"sing-box"}}}'
+          dmg=$(find src-tauri/target/x86_64-apple-darwin/release/bundle/dmg -name '*.dmg' | head -1)
+          cp "$dmg" diehao-mac-intel.dmg
+          gh release upload v0.9.15 diehao-mac-intel.dmg --clobber
+      - name: Build iOS unsigned IPA and upload
+        run: |
+          set -euo pipefail
+          bash scripts/build-ios-ipa.sh
+          ipa=$(find . -name '*.ipa' -not -path './node_modules/*' | head -1)
+          test -n "$ipa"
+          cp "$ipa" diehao-ios-unsigned.ipa
+          gh release upload v0.9.15 diehao-ios-unsigned.ipa --clobber
