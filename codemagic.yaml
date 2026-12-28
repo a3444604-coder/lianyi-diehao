@@ -34,7 +34,8 @@ workflows:
       - name: Build Intel dmg
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          npx tauri build --target x86_64-apple-darwin --bundles dmg
+          npx tauri build --target x86_64-apple-darwin --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-x86_64-apple-darwin":"sing-box"}}}'
+          test -x src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/sing-box
           ls -lh src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/
           file src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/* || true
           ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/ || true
@@ -70,7 +71,8 @@ workflows:
       - name: Build Apple Silicon dmg
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          npx tauri build --target aarch64-apple-darwin --bundles dmg
+          npx tauri build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-aarch64-apple-darwin":"sing-box"}}}'
+          test -x src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/sing-box
           ls -lh src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
           file src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/* || true
     artifacts:

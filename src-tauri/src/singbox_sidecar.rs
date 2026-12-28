@@ -2547,9 +2547,17 @@ mod desktop_runtime {
 
     if let Ok(cur_exe) = std::env::current_exe() {
       if let Some(dir) = cur_exe.parent() {
-        let bundled = dir.join(exe_name);
-        if bundled.is_file() {
-          return Ok(bundled);
+        // Tauri externalBin: Contents/MacOS/sing-box; resources fallback:
+        // Contents/Resources/sing-box (codemagic --config resources mapping).
+        for cand in [
+          dir.join(exe_name),
+          dir.join("../Resources").join(exe_name),
+          dir.join("../Resources/binaries").join(exe_name),
+          dir.join("binaries").join(exe_name),
+        ] {
+          if cand.is_file() {
+            return Ok(cand);
+          }
         }
       }
     }
