@@ -19,22 +19,25 @@ workflows:
           rustc --version && cargo --version && node --version
       - name: Install frontend dependencies
         script: npm ci
-      - name: Prepare placeholder icon and sidecar
+      - name: Fetch real sing-box sidecar (official SagerNet, checksum pinned)
         script: |
-          python3 -c "import struct,zlib; w=h=1024; raw=b''.join(b'\\x00'+b'\\x33\\x66\\x99\\xff'*w for _ in range(h)); chunk=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); open('/tmp/icon.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))"
-          npx tauri icon /tmp/icon.png
-          mkdir -p browser-extension/icons
+          mkdir -p src-tauri/binaries browser-extension/icons
           cp src-tauri/icons/32x32.png browser-extension/icons/32.png
           cp src-tauri/icons/128x128.png browser-extension/icons/64.png
           cp src-tauri/icons/128x128.png browser-extension/icons/128.png
-          mkdir -p src-tauri/binaries
-          printf '#!/bin/sh\nexit 0\n' > src-tauri/binaries/sing-box-x86_64-apple-darwin
+          curl -fsSL -o /tmp/sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.12.24/sing-box-1.12.24-darwin-amd64.tar.gz
+          echo "df1a1df094aef7783405b31c2c10c375433bc7fef367d2e1836c18c9d81965e7  /tmp/sing-box.tar.gz" | shasum -a 256 -c -
+          tar -xzf /tmp/sing-box.tar.gz -C /tmp
+          cp /tmp/sing-box-1.12.24-darwin-amd64/sing-box src-tauri/binaries/sing-box-x86_64-apple-darwin
           chmod +x src-tauri/binaries/sing-box-x86_64-apple-darwin
+          file src-tauri/binaries/sing-box-x86_64-apple-darwin
+          ls -lh src-tauri/icons/icon.icns
       - name: Build Intel dmg
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
           npx tauri build --target x86_64-apple-darwin --bundles dmg
           ls -lh src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/
           file src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/MacOS/*
+          ls src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app/Contents/Resources/
     artifacts:
       - src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
