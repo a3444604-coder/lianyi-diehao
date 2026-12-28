@@ -4852,6 +4852,24 @@ const seenSponsorImpressions = new Set<string>();
 
 let topbarRefreshing = false;
 
+// 公告为本地静态内容，不联网拉取。
+const LOCAL_ANNOUNCEMENTS: AnnouncementsPayload = {
+  version: 1,
+  updatedAtMs: 1798480000000,
+  items: [
+    {
+      id: "local-muse-accounts-ad",
+      title: "Muse 成品号 · 10亿 / 310亿 · 短期 / 长期账号",
+      body: "这里有 Muse 成品号：10亿、310亿，短期 / 长期账号都有。\n需要的联系：微信 lhj1277834 · QQ 1277834",
+      level: "info",
+      displayMode: "banner",
+      actionText: "查看详情",
+      pinned: true,
+      updatedAtMs: 1798480000000,
+    },
+  ],
+};
+
 const welfareState: {
   loaded: boolean;
   loading: boolean;
@@ -4864,7 +4882,7 @@ const welfareState: {
   loaded: false,
   loading: false,
   sponsors: null,
-  announcements: null,
+  announcements: LOCAL_ANNOUNCEMENTS,
   lottery: null,
   myWins: [],
   unclaimedCount: 0,
@@ -6101,7 +6119,7 @@ async function refreshWelfareData(force = false, silent = true): Promise<void> {
         .join(",");
       const [sp, annRes, lt, winsRes] = await Promise.all([
         Promise.resolve<SponsorsPayload | null>(null),
-        Promise.resolve<AnnouncementsPayload | null>(null),
+        Promise.resolve<AnnouncementsPayload | null>(LOCAL_ANNOUNCEMENTS),
         Promise.resolve<LotteryCurrentPayload | null>(null),
         Promise.resolve<MyWinsPayload | null>(null),
       ]);
@@ -7224,6 +7242,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
               : `<span class="computer-control-dot" aria-hidden="true"></span>`;
           return `<button id="topbar-computer-control-btn" class="glass-icon-pill computer-control-pill ${activeClass}" title="${escapeHtml(tip)}" type="button">${ICON_COMPUTER_CONTROL}${badgeHtml}</button>`;
         })()}
+        ${renderAnnouncementsTopbarBtn(false)}
         <button id="glass-cmd-palette-btn" class="glass-cmd-pill" title="${tHtml("打开快速命令与搜索")}" type="button">
           <span>${tHtml("命令")}</span>
           <span class="glass-cmd-kbd">${kbdText}</span>
