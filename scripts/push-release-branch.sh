@@ -6,7 +6,7 @@ set -euo pipefail
 pattern="$1"; asset="$2"; branch="$3"
 file=$(ls $pattern | head -1)
 test -n "$file"
-cp "$file" "/tmp/$asset"
+cp "$file" "/tmp/$asset" || true
 ls -lh "/tmp/$asset"
 git config user.name "codemagic-ci"
 git config user.email "ci@codemagic.io"
