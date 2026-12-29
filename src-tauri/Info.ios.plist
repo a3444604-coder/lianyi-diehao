@@ -10,5 +10,50 @@
   <string>保存图片和媒体文件到您的系统相册</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>访问您的系统相册以保存或选择图片</string>
+  <!-- Register .maam as a known type so iOS Files / document picker
+       does not grey out encrypted backups as unknown files. -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.lianyi.diehao.maam</string>
+      <key>UTTypeDescription</key>
+      <string>叠号加密备份</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.json</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>maam</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/octet-stream</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>叠号加密备份</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.lianyi.diehao.maam</string>
+        <string>public.data</string>
+        <string>public.json</string>
+        <string>public.plain-text</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
