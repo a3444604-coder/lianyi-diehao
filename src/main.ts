@@ -45,6 +45,7 @@ if (typeof window !== "undefined") {
   });
 }
 import "./styles.css";
+import { initLianyiFeatures } from "./lianyi";
 import {
   attachLiquidLens,
   animateModalMorphClose,
@@ -36411,4 +36412,5 @@ function bindImChannelEvents(): void {
     return false;
   };
 
+initLianyiFeatures({ getSnapshot: () => snapshot, callCommand });
 void bootstrap();
