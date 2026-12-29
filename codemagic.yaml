@@ -83,7 +83,7 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       vars:
-        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         HOMEBREW_NO_AUTO_UPDATE: "1"
     cache:
       cache_paths:

@@ -878,14 +878,8 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       }
       dataStore = persistentStore
     } else {
-      if let proxyRaw = spec.proxyUrl, !proxyRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        AccountSessionCoordinator.shared.emitSessionFailed(
-          spec: spec,
-          reason: AccountSessionLanguage.text("网页账号代理需要 iOS 17 或更新版本（当前 \(UIDevice.current.systemVersion)）", "Web account proxies require iOS 17 or later (current \(UIDevice.current.systemVersion))")
-        )
-        dismissSafely()
-        return
-      }
+      // iOS < 17 has no per-data-store proxy API: degrade to direct /
+      // system proxy instead of failing the session.
       dataStore = WKWebsiteDataStore.nonPersistent()
     }
 
