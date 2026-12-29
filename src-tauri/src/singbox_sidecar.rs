@@ -49,6 +49,18 @@ fn decode_base64_flexible(raw: &str) -> Option<String> {
   String::from_utf8(bytes).ok()
 }
 
+
+fn normalize_ss_method(raw: &str) -> String { raw.trim().to_ascii_lowercase() }
+fn normalize_ss_password(method: &str, raw: &str) -> String {
+  let pw = percent_decode(raw.trim());
+  if !method.starts_with("2022-") { return pw; }
+  pw.split(':').map(|part| {
+    let mut v = part.trim().replace('-', "+").replace('_', "/");
+    while v.len() % 4 != 0 { v.push('='); }
+    v
+  }).collect::<Vec<_>>().join(":")
+}
+
 fn percent_decode(raw: &str) -> String {
   percent_decode_bytes(raw.as_bytes())
 }
@@ -588,15 +600,28 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
 
   match raw_type.as_str() {
     "ss" | "shadowsocks" => {
-      let method = obj.get("cipher").and_then(val_as_str)?;
-      let password = obj.get("password").and_then(val_as_str)?;
+      let method = normalize_ss_method(&obj.get("cipher").and_then(val_as_str)?);
+      let password = normalize_ss_password(&method, &obj.get("password").and_then(val_as_str)?);
       let mut out = serde_json::Map::new();
       out.insert("type".to_string(), json!("shadowsocks"));
       out.insert("server".to_string(), json!(server));
       out.insert("server_port".to_string(), json!(port));
       out.insert("method".to_string(), json!(method));
       out.insert("password".to_string(), json!(password));
-      if let Some(plugin_name) = obj
+      if obj.get("plugin").and_then(val_as_str).map(|v| v.to_ascii_lowercase()).as_deref() == Some("shadow-tls") {
+        if let Some(opts) = obj.get("plugin-opts").or_else(|| obj.get("plugin_opts")).and_then(|v| v.as_object()) {
+          let host = opts.get("host").and_then(val_as_str).unwrap_or_default();
+          let version = opts.get("version").and_then(val_as_u16).unwrap_or(3);
+          let mut st = serde_json::Map::new();
+          st.insert("type".to_string(), json!("shadowtls"));
+          st.insert("server".to_string(), json!(server));
+          st.insert("server_port".to_string(), json!(port));
+          st.insert("version".to_string(), json!(version));
+          if let Some(pw) = opts.get("password").and_then(val_as_str) { st.insert("password".to_string(), json!(pw)); }
+          st.insert("tls".to_string(), json!({"enabled": true, "server_name": host}));
+          out.insert("_shadowtls".to_string(), Value::Object(st));
+        }
+      } else if let Some(plugin_name) = obj
         .get("plugin")
         .and_then(val_as_str)
         .and_then(|raw| normalize_ss_plugin_name(&raw))
@@ -939,15 +964,21 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
       None => (rest, None),
     };
     let (without_q, query_str) = main_part.split_once('?').unwrap_or((main_part, ""));
-    let (creds, host_port) = if let Some((left, right)) = without_q.split_once('@') {
-      let decoded = decode_base64_flexible(left).unwrap_or_else(|| percent_decode(left));
+    let (creds, host_port) = if let Some((left, right)) = without_q.rsplit_once('@') {
+      // SS2022 userinfo is plain method:key (SIP002), not base64; percent-decode first.
+      let plain = percent_decode(left);
+      let decoded = if plain.contains(':') { plain } else { decode_base64_flexible(left).filter(|d| d.contains(':')).unwrap_or(plain) };
       (decoded, right.to_string())
     } else {
       let decoded = decode_base64_flexible(without_q)?;
       let (left, right) = decoded.rsplit_once('@')?;
       (left.to_string(), right.to_string())
     };
-    let (method, password) = creds.split_once(':')?;
+    let (method_raw, password_raw) = creds.split_once(':')?;
+    let method_owned = normalize_ss_method(method_raw);
+    let password_owned = normalize_ss_password(&method_owned, password_raw);
+    let method = method_owned.as_str();
+    let password = password_owned.as_str();
     let (server, port_str) = host_port.trim_end_matches('/').rsplit_once(':')?;
     let clean_server = server.trim_matches(['[', ']']).to_string();
     let port: u16 = port_str.parse().ok().filter(|p| *p > 0)?;
@@ -964,7 +995,18 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
           if k.eq_ignore_ascii_case("plugin") {
             let decoded = percent_decode(v);
             let (raw_name, raw_opts) = decoded.split_once(';').unwrap_or((decoded.as_str(), ""));
-            if let Some(plugin_name) = normalize_ss_plugin_name(raw_name) {
+            if raw_name.eq_ignore_ascii_case("shadow-tls") {
+              let mut host = String::new(); let mut pw: Option<String> = None; let mut version = 3u16;
+              for kv in raw_opts.split(';') { if let Some((kk, vv)) = kv.split_once('=') { match kk.trim() { "host" => host = percent_decode(vv), "password" => pw = Some(percent_decode(vv)), "version" => version = vv.parse().unwrap_or(3), _ => {} } } }
+              let mut st = serde_json::Map::new();
+              st.insert("type".to_string(), json!("shadowtls"));
+              st.insert("server".to_string(), json!(clean_server));
+              st.insert("server_port".to_string(), json!(port));
+              st.insert("version".to_string(), json!(version));
+              if let Some(pw) = pw { st.insert("password".to_string(), json!(pw)); }
+              st.insert("tls".to_string(), json!({"enabled": true, "server_name": host}));
+              out.insert("_shadowtls".to_string(), Value::Object(st));
+            } else if let Some(plugin_name) = normalize_ss_plugin_name(raw_name) {
               out.insert("plugin".to_string(), json!(plugin_name));
               let opts_trim = raw_opts.trim();
               if !opts_trim.is_empty() {
@@ -2044,6 +2086,22 @@ pub fn build_singbox_config_full(
 }
 
 #[cfg(any(desktop, mobile, test))]
+
+fn expand_shadowtls(ob: &mut serde_json::Map<String, Value>, out_tag: &str, extra: &mut Vec<Value>) {
+  if let Some(st) = ob.remove("_shadowtls") {
+    if let Value::Object(mut m) = st {
+      let tag = format!("{out_tag}_shadowtls");
+      m.insert("tag".to_string(), json!(tag));
+      // carry network binding from main outbound to the transport outbound
+      for k in ["bind_interface", "protect_path", "routing_mark", "domain_resolver"] {
+        if let Some(v) = ob.remove(k) { m.insert(k.to_string(), v); }
+      }
+      ob.insert("detour".to_string(), json!(tag));
+      extra.push(Value::Object(m));
+    }
+  }
+}
+
 pub fn build_singbox_config_with_bypass(
   entries: &[(u16, &SubscriptionNode, bool)],
   relay: Option<&RelayOutboundSpec>,
@@ -2082,6 +2140,7 @@ pub fn build_singbox_config_with_bypass(
         any_bypass = true;
       }
     }
+    expand_shadowtls(&mut ob, &out_tag, &mut outbounds);
     outbounds.push(Value::Object(ob));
     rules.push(json!({
       "inbound": [in_tag],
@@ -2225,6 +2284,7 @@ pub fn build_singbox_test_config(
     if let Some(iface) = bypass_iface {
       ob.insert("bind_interface".to_string(), json!(iface));
     }
+    expand_shadowtls(&mut ob, &out_tag, &mut outbounds);
     outbounds.push(Value::Object(ob));
   }
   outbounds.push(json!({
@@ -4166,6 +4226,24 @@ default            192.168.1.1        UGScIg                en0
 
     let direct_only = r#"{"Name":"WLAN","Desc":"Intel Wi-Fi","Virtual":false,"Gw":"192.168.1.1"}"#;
     assert_eq!(parse_windows_bypass_interface(direct_only), None);
+  }
+
+
+  #[test]
+  fn parse_ss2022_plain_userinfo_and_unpadded_key() {
+    let key = "AAECAwQFBgcICQoLDA0ODw"; // 16 bytes, unpadded
+    for uri in [
+      format!("ss://2022-blake3-aes-128-gcm:{key}@hk.example.com:8388#HK2022"),
+      format!("ss://2022-blake3-aes-128-gcm%3A{key}%3D%3D@hk.example.com:8388#HK2022"),
+    ] {
+      let nodes = parse_subscription_content(&uri).unwrap();
+      assert_eq!(nodes.len(), 1, "{uri}");
+      assert_eq!(nodes[0].outbound["method"], json!("2022-blake3-aes-128-gcm"));
+      assert_eq!(nodes[0].outbound["password"], json!("AAECAwQFBgcICQoLDA0ODw=="));
+    }
+    let yaml = "proxies:\n  - name: HK2022\n    type: ss\n    server: hk.example.com\n    port: 8388\n    cipher: 2022-blake3-aes-128-gcm\n    password: AAECAwQFBgcICQoLDA0ODw\n";
+    let nodes = parse_subscription_content(yaml).unwrap();
+    assert_eq!(nodes[0].outbound["password"], json!("AAECAwQFBgcICQoLDA0ODw=="));
   }
 
   #[test]
