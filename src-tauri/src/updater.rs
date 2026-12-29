@@ -95,7 +95,19 @@ pub async fn download_and_install_update(
 
 #[allow(unused_variables, dead_code)]
 pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), String> {
-  Err("该功能已禁用".to_string())
+  let parsed = url::Url::parse(raw_url.trim()).map_err(|_| "无效的链接地址".to_string())?;
+  if !matches!(parsed.scheme(), "https" | "http") {
+    return Err("仅支持打开 HTTP/HTTPS 链接".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let _ = app;
+    crate::platform::open_external_browser(parsed.as_str())
+  }
+  #[cfg(mobile)]
+  {
+    crate::platform::mobile::open_external_url(app, parsed.as_str()).await
+  }
 }
 
 #[derive(Debug, Clone, Serialize)]
