@@ -5,15 +5,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p src-tauri/icons/ios src-tauri/icons/android browser-extension/icons
 base64 -D -i src-tauri/icons/icon-source.b64.txt -o /tmp/icon512.png
+# macOS/desktop icon: rounded rect with transparent margin (no white frame)
+base64 -D -i src-tauri/icons/icon-mac.b64.txt -o /tmp/icon-mac.png
 # desktop pngs
 for spec in "32 32x32.png" "64 64x64.png" "128 128x128.png" "256 128x128@2x.png" "512 icon.png"; do
-  set -- $spec; sips -z "$1" "$1" /tmp/icon512.png --out "src-tauri/icons/$2" >/dev/null
+  set -- $spec; sips -z "$1" "$1" /tmp/icon-mac.png --out "src-tauri/icons/$2" >/dev/null
 done
 # macOS icns
 rm -rf /tmp/icon.iconset && mkdir -p /tmp/icon.iconset
 for sz in 16 32 128 256 512; do
-  sips -z $sz $sz /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}.png >/dev/null
-  sips -z $((sz*2)) $((sz*2)) /tmp/icon512.png --out /tmp/icon.iconset/icon_${sz}x${sz}@2x.png >/dev/null
+  sips -z $sz $sz /tmp/icon-mac.png --out /tmp/icon.iconset/icon_${sz}x${sz}.png >/dev/null
+  sips -z $((sz*2)) $((sz*2)) /tmp/icon-mac.png --out /tmp/icon.iconset/icon_${sz}x${sz}@2x.png >/dev/null
 done
 iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 # browser extension icons
