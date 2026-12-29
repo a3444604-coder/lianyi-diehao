@@ -508,6 +508,7 @@ impl SessionManager {
     let mut merged_groups = 0usize;
     let mut merged_external_agents = 0usize;
     let mut merged_proxy_pools = 0usize;
+    let mut unbound_invalid_proxy_accounts = 0usize;
     let mut merged_mcp_servers = 0usize;
     let mut restored_app_config = false;
     let mut proxy_changed_keys: Vec<AccountKey> = Vec::new();
@@ -690,6 +691,15 @@ impl SessionManager {
         let Some(pool) = pools.iter().find(|p| p.id == pid) else {
           return (None, None);
         };
+        // Pool imported from another device may carry only a subscription
+        // URL with no fetched/enabled nodes yet (e.g. iOS before 拉取解析).
+        // Binding accounts to it makes every auth request fail with
+        // 代理异常, so treat it as invalid and let caller unbind to direct.
+        let has_usable_node = !pool.proxies.is_empty()
+          || pool.subscription_nodes.iter().any(|n| n.enabled);
+        if !has_usable_node {
+          return (None, None);
+        }
         let node_id = raw_node_id
           .map(str::trim)
           .filter(|s| !s.is_empty())
@@ -763,6 +773,15 @@ impl SessionManager {
           } else {
             (None, None)
           };
+        let incoming_had_pool_binding = incoming
+          .proxy_pool_id
+          .as_deref()
+          .is_some_and(|pid| !pid.trim().is_empty());
+        let invalid_pool_binding = include_proxy
+          && platform::SUPPORTS_ACCOUNT_PROXY
+          && incoming_had_pool_binding
+          && pool_id_valid.is_none()
+          && proxy_valid.is_none();
         let tz_valid = incoming
           .timezone
           .as_deref()
@@ -893,6 +912,17 @@ impl SessionManager {
                 incoming.proxy_skip_system_proxy && !existing.proxy_via_relay;
               existing.proxy_pool_id = None;
               existing.proxy_pool_node_id = None;
+            } else if invalid_pool_binding {
+              // Backup bound this account to a pool with no usable node on
+              // this device: auto-unbind to direct instead of keeping a
+              // stale broken proxy that fails every auth request.
+              existing.proxy_url = None;
+              existing.proxy_via_relay = false;
+              existing.proxy_relay_url = None;
+              existing.proxy_skip_system_proxy = false;
+              existing.proxy_pool_id = None;
+              existing.proxy_pool_node_id = None;
+              unbound_invalid_proxy_accounts += 1;
             }
             if existing.proxy_session_nonce.is_none() && incoming.proxy_session_nonce.is_some() {
               existing.proxy_session_nonce = incoming.proxy_session_nonce;
@@ -973,6 +1003,9 @@ impl SessionManager {
                 rec.proxy_skip_system_proxy && rec.proxy_url.is_some() && !rec.proxy_via_relay;
               rec.proxy_pool_id = None;
               rec.proxy_pool_node_id = None;
+              if invalid_pool_binding {
+                unbound_invalid_proxy_accounts += 1;
+              }
               if rec.proxy_url.is_some() {
                 proxy_changed_keys.push(AccountKey {
                   provider_id: rec.provider_id.clone(),
@@ -2032,6 +2065,7 @@ impl SessionManager {
         merged_groups,
         merged_external_agents,
         merged_proxy_pools,
+        unbound_invalid_proxy_accounts,
         merged_mcp_servers,
         restored_app_config,
       },

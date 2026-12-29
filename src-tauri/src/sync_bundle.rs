@@ -191,6 +191,8 @@ pub struct SyncImportSummary {
   #[serde(default)]
   pub merged_proxy_pools: usize,
   #[serde(default)]
+  pub unbound_invalid_proxy_accounts: usize,
+  #[serde(default)]
   pub merged_mcp_servers: usize,
   #[serde(default)]
   pub restored_app_config: bool,

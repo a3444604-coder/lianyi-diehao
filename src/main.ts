@@ -12413,7 +12413,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ${tabBody}
           ${
             summary
-              ? `<div class="sync-summary-box">${tHtml("同步成功：新增 {0} 个账号，更新 {1} 个账号，写入 {2} 个登录态{3}{4}{5}{6}", summary.addedAccounts, summary.updatedAccounts, summary.importedCookieAccounts, summary.mergedGroups > 0 ? t("，合并 {0} 个群聊", summary.mergedGroups) : "", (summary.mergedProxyPools ?? 0) > 0 ? t("，合并 {0} 个代理池", summary.mergedProxyPools ?? 0) : "", summary.restoredAppConfig ? t("，已恢复全量配置{0}", (summary.mergedMcpServers ?? 0) > 0 ? t("（含 {0} 个 MCP）", summary.mergedMcpServers ?? 0) : "") : "", summary.skippedCookieAccounts > 0 ? t("（{0} 个 Cookie 写入跳过）", summary.skippedCookieAccounts) : "")}</div>`
+              ? `<div class="sync-summary-box">${tHtml("同步成功：新增 {0} 个账号，更新 {1} 个账号，写入 {2} 个登录态{3}{4}{5}{6}{7}", summary.addedAccounts, summary.updatedAccounts, summary.importedCookieAccounts, summary.mergedGroups > 0 ? t("，合并 {0} 个群聊", summary.mergedGroups) : "", (summary.mergedProxyPools ?? 0) > 0 ? t("，合并 {0} 个代理池", summary.mergedProxyPools ?? 0) : "", summary.restoredAppConfig ? t("，已恢复全量配置{0}", (summary.mergedMcpServers ?? 0) > 0 ? t("（含 {0} 个 MCP）", summary.mergedMcpServers ?? 0) : "") : "", summary.skippedCookieAccounts > 0 ? t("（{0} 个 Cookie 写入跳过）", summary.skippedCookieAccounts) : "", (summary.unboundInvalidProxyAccounts ?? 0) > 0 ? t("（{0} 个账号的代理池在本机无可用节点，已自动解绑直连，拉取解析节点后可重新绑定）", summary.unboundInvalidProxyAccounts ?? 0) : "")}</div>`
               : ""
           }
           ${modal.copyHint ? `<div class="modal-hint">${escapeHtml(tBackend(modal.copyHint))}</div>` : ""}

@@ -1094,6 +1094,7 @@ export interface SyncImportSummary {
   mergedGroups: number;
   mergedExternalAgents: number;
   mergedProxyPools?: number;
+  unboundInvalidProxyAccounts?: number;
   mergedMcpServers?: number;
   restoredAppConfig?: boolean;
 }
