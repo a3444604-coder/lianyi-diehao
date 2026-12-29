@@ -17,7 +17,8 @@ if [ -d "$ROOT_DIR/src-tauri/icons/ios" ] && [ -d "$ROOT_DIR/src-tauri/gen/apple
   cp -f "$ROOT_DIR/src-tauri/icons/ios/"*.png "$ROOT_DIR/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/"
 fi
 
-cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
+rustup component add llvm-tools-preview >/dev/null 2>&1 || true
+cargo rustc --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol --crate-type staticlib
 
 LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libmulti_agent_account_manager_lib.a"
 LIB_DST_DIR="$ROOT_DIR/src-tauri/gen/apple/Externals/arm64/release"
@@ -154,7 +155,10 @@ if "CFBundleIcons:" not in text:
 
 # Link the account-session Swift plugin (provides init_plugin_account_session);
 # cargo static-lib build drops the plugin link directives, so add it to XcodeGen spec.
-if "tauri-plugin-account-session" not in text:
+# Package and target dependency are guarded separately: a stale project.yml
+# may contain one without the other, which silently drops the plugin archive
+# and resurfaces as Undefined symbols _init_plugin_account_session.
+if "path: ../../plugins/account-session/ios" not in text:
     pkg_block = "  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n"
     if "\npackages:\n" in text:
         text = text.replace("\npackages:\n", "\npackages:\n" + pkg_block, 1)
@@ -162,10 +166,20 @@ if "tauri-plugin-account-session" not in text:
         text = text.replace("packages:\n", "packages:\n" + pkg_block, 1)
     else:
         text = text.replace("\ntargets:\n", "\npackages:\n" + pkg_block + "\ntargets:\n", 1)
+if "product: tauri-plugin-account-session" not in text:
     anchor = "      - sdk: WebKit.framework\n"
     dep = "      - package: tauri-plugin-account-session\n        product: tauri-plugin-account-session\n"
-    if anchor in text:
-        text = text.replace(anchor, anchor + dep, 1)
+    if anchor not in text:
+        raise SystemExit("project.yml 缺少 WebKit 依赖锚点，无法注入 account-session 插件")
+    text = text.replace(anchor, anchor + dep, 1)
+# The plugin is a static SPM library whose only entry point is referenced
+# from Rust (libapp.a); the linker may dead-strip/not pull it depending on
+# archive order and cache state. -u forces the symbol to be pulled in.
+if "_init_plugin_account_session" not in text:
+    anchor = "      PRODUCT_NAME: AccountManager\n"
+    if anchor not in text:
+        raise SystemExit("project.yml 缺少 PRODUCT_NAME 锚点，无法注入 OTHER_LDFLAGS")
+    text = text.replace(anchor, anchor + '      OTHER_LDFLAGS: ["$(inherited)", "-Wl,-u,_init_plugin_account_session"]\n', 1)
 
 if text != orig:
     path.write_text(text, encoding="utf-8")
