@@ -1,86 +1,130 @@
-/* 涟漪自有风格：水纹青绿 + 大圆角，与原作者蓝灰风格区分 */
+/* 涟漪自有风格：毛玻璃 + 细腻阴影 + 克制配色，苹果风。只改视觉，不改功能。 */
 :root {
-  --rail-bg: #e6f4f1;
-  --rail-hover: #d3ebe4;
-  --rail-active: #c2e6da;
-  --list-bg: #fbfffd;
-  --stage-bg: #eef7f4;
-  --card-hover: #eaf6f1;
-  --card-active: #dcf2e9;
-  --card-active-border: #7fd1b9;
-  --border: #d7eae2;
-  --border-strong: #b9d9cb;
-  --text-main: #12312a;
-  --text-sub: #4d6f66;
-  --text-muted: #87a89e;
-  --primary: #0d9488;
-  --primary-hover: #0f766e;
-  --primary-soft: rgba(13, 148, 136, 0.12);
+  --rail-bg: rgba(246, 248, 247, .72);
+  --rail-hover: rgba(20, 60, 52, .06);
+  --rail-active: rgba(13, 148, 136, .12);
+  --list-bg: rgba(255, 255, 255, .78);
+  --stage-bg: #f4f6f5;
+  --card-hover: rgba(20, 60, 52, .045);
+  --card-active: rgba(13, 148, 136, .09);
+  --card-active-border: rgba(13, 148, 136, .45);
+  --border: rgba(20, 45, 40, .08);
+  --border-strong: rgba(20, 45, 40, .14);
+  --text-main: #17211e;
+  --text-sub: #5b6b66;
+  --text-muted: #93a39d;
+  --primary: #0e9488;
+  --primary-hover: #0b7f74;
+  --primary-soft: rgba(14, 148, 136, .1);
+  --ly-shadow-sm: 0 1px 2px rgba(16, 42, 38, .05), 0 4px 14px rgba(16, 42, 38, .05);
+  --ly-shadow-md: 0 2px 6px rgba(16, 42, 38, .06), 0 14px 36px rgba(16, 42, 38, .1);
+  --ly-shadow-lg: 0 4px 12px rgba(10, 35, 31, .08), 0 28px 72px rgba(10, 35, 31, .18);
+  --ly-glass: saturate(180%) blur(22px);
 }
 :root[data-theme="dark"] {
-  --rail-bg: #0b201c;
-  --rail-hover: #12302a;
-  --rail-active: #17453b;
-  --list-bg: #0e2721;
-  --stage-bg: #081a16;
-  --card-hover: #14332c;
-  --card-active: #17453b;
-  --card-active-border: #2dd4bf;
-  --border: #1d4038;
-  --border-strong: #2a5a4f;
-  --text-main: #e6fff7;
-  --text-sub: #9fd8c9;
-  --text-muted: #6aa695;
+  --rail-bg: rgba(18, 24, 22, .72);
+  --rail-hover: rgba(255, 255, 255, .06);
+  --rail-active: rgba(45, 212, 191, .14);
+  --list-bg: rgba(24, 31, 29, .78);
+  --stage-bg: #101614;
+  --card-hover: rgba(255, 255, 255, .05);
+  --card-active: rgba(45, 212, 191, .11);
+  --card-active-border: rgba(45, 212, 191, .5);
+  --border: rgba(255, 255, 255, .08);
+  --border-strong: rgba(255, 255, 255, .15);
+  --text-main: #eef4f1;
+  --text-sub: #a7b8b1;
+  --text-muted: #71837c;
   --primary: #2dd4bf;
   --primary-hover: #5eead4;
-  --primary-soft: rgba(45, 212, 191, 0.18);
+  --primary-soft: rgba(45, 212, 191, .14);
+  --ly-shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
+  --ly-shadow-md: 0 2px 6px rgba(0, 0, 0, .35), 0 14px 36px rgba(0, 0, 0, .4);
+  --ly-shadow-lg: 0 4px 12px rgba(0, 0, 0, .4), 0 28px 72px rgba(0, 0, 0, .55);
 }
-.service-rail { background: linear-gradient(180deg, var(--rail-bg), var(--stage-bg)); }
-.rail-logo-box, .stage-logo-tile { border-radius: 16px !important; }
-button { transition: transform .15s ease, background .15s ease; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -.01em;
+}
+.service-rail {
+  background: var(--rail-bg);
+  -webkit-backdrop-filter: var(--ly-glass);
+  backdrop-filter: var(--ly-glass);
+  border-right: 1px solid var(--border);
+}
+.rail-logo-box, .stage-logo-tile {
+  border-radius: 14px !important;
+  box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+button {
+  transition: transform .15s cubic-bezier(.3, .7, .3, 1), background .15s ease, box-shadow .15s ease, opacity .15s ease;
+}
 button:active { transform: scale(.96); }
+button:focus-visible, .ly-input:focus-visible, .ly-select:focus-visible, .ly-textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--primary-soft), 0 0 0 1px var(--card-active-border);
+}
+::selection { background: var(--primary-soft); }
 
 .ly-dock { position: fixed; right: 16px; bottom: 16px; z-index: 9990; display: flex; gap: 8px; }
 .ly-dock button {
   border: 1px solid var(--border-strong); background: var(--list-bg); color: var(--text-main);
-  border-radius: 999px; padding: 9px 16px; font-size: 13px; cursor: pointer;
-  box-shadow: 0 8px 24px rgba(13, 80, 70, .18);
+  -webkit-backdrop-filter: var(--ly-glass); backdrop-filter: var(--ly-glass);
+  border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 500; cursor: pointer;
+  box-shadow: var(--ly-shadow-md), inset 0 1px 0 rgba(255, 255, 255, .3);
 }
 .ly-dock button:hover { background: var(--card-active); }
 .ly-panel {
   position: fixed; inset: 4vh 4vw; z-index: 9991; background: var(--list-bg); color: var(--text-main);
-  border: 1px solid var(--border-strong); border-radius: 24px; box-shadow: 0 24px 64px rgba(8, 47, 41, .3);
+  -webkit-backdrop-filter: var(--ly-glass); backdrop-filter: var(--ly-glass);
+  border: 1px solid var(--border-strong); border-radius: 22px;
+  box-shadow: var(--ly-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .35);
   display: flex; flex-direction: column; overflow: hidden;
 }
 .ly-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--border);
-  background: linear-gradient(120deg, var(--primary-soft), transparent); }
-.ly-head h2 { font-size: 18px; margin: 0; }
+  background: linear-gradient(180deg, var(--primary-soft), transparent); }
+.ly-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; margin: 0; }
 .ly-head .ly-sub { color: var(--text-sub); font-size: 12px; }
-.ly-close { margin-left: auto; border: none; background: var(--card-hover); color: var(--text-main);
-  width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 16px; }
+.ly-close { margin-left: auto; border: 1px solid var(--border); background: var(--card-hover); color: var(--text-main);
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 15px; }
+.ly-close:hover { background: var(--card-active); }
 .ly-body { padding: 18px 22px; overflow: auto; flex: 1; }
 .ly-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .ly-input, .ly-select, .ly-textarea {
-  border: 1px solid var(--border-strong); border-radius: 14px; padding: 10px 14px;
+  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px;
   background: var(--stage-bg); color: var(--text-main); font-size: 13px; outline: none;
+  box-shadow: inset 0 1px 2px rgba(16, 42, 38, .04);
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
-.ly-input:focus, .ly-textarea:focus { border-color: var(--primary); }
+.ly-input:focus, .ly-textarea:focus { border-color: var(--card-active-border); }
 .ly-input { flex: 1; min-width: 200px; }
 .ly-textarea { width: 100%; min-height: 140px; resize: vertical; font-family: inherit; }
-.ly-btn { border: none; border-radius: 999px; padding: 10px 20px; cursor: pointer; font-size: 13px;
-  background: var(--primary); color: #fff; }
+.ly-btn { border: none; border-radius: 999px; padding: 10px 20px; cursor: pointer; font-size: 13px; font-weight: 500;
+  background: var(--primary); color: #fff; box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.ly-btn:hover { background: var(--primary-hover); }
 .ly-btn:disabled { opacity: .5; cursor: default; }
-.ly-btn.ghost { background: var(--card-hover); color: var(--text-main); border: 1px solid var(--border-strong); }
+.ly-btn.ghost { background: var(--card-hover); color: var(--text-main); border: 1px solid var(--border-strong);
+  -webkit-backdrop-filter: var(--ly-glass); backdrop-filter: var(--ly-glass); }
 .ly-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.ly-card { border: 1px solid var(--border); border-radius: 18px; padding: 16px; background: var(--stage-bg);
-  display: flex; flex-direction: column; gap: 8px; }
-.ly-card h3 { margin: 0; font-size: 14px; word-break: break-all; }
-.ly-card p { margin: 0; color: var(--text-sub); font-size: 12px; line-height: 1.5; flex: 1; }
+.ly-card { border: 1px solid var(--border); border-radius: 16px; padding: 16px; background: var(--stage-bg);
+  box-shadow: var(--ly-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .3);
+  display: flex; flex-direction: column; gap: 8px;
+  transition: box-shadow .18s ease, transform .18s ease, border-color .18s ease; }
+.ly-card:hover { box-shadow: var(--ly-shadow-md); transform: translateY(-1px); border-color: var(--border-strong); }
+.ly-card h3 { margin: 0; font-size: 14px; font-weight: 600; word-break: break-all; }
+.ly-card p { margin: 0; color: var(--text-sub); font-size: 12px; line-height: 1.55; flex: 1; }
 .ly-meta { color: var(--text-muted); font-size: 12px; }
 .ly-status { color: var(--text-sub); font-size: 13px; margin: 10px 0; white-space: pre-wrap; }
 .ly-queue-item { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border);
-  border-radius: 14px; margin-bottom: 8px; background: var(--stage-bg); font-size: 13px; }
-.ly-queue-item.current { border-color: var(--primary); background: var(--card-active); }
+  border-radius: 12px; margin-bottom: 8px; background: var(--stage-bg); font-size: 13px;
+  box-shadow: var(--ly-shadow-sm); transition: border-color .15s ease, background .15s ease; }
+.ly-queue-item.current { border-color: var(--card-active-border); background: var(--card-active); }
 .ly-queue-item .ly-state { margin-left: auto; color: var(--text-muted); font-size: 12px; }
-.ly-progress { height: 8px; border-radius: 99px; background: var(--card-hover); overflow: hidden; margin: 12px 0; }
-.ly-progress > div { height: 100%; background: linear-gradient(90deg, #0d9488, #2dd4bf); transition: width .3s; }
+.ly-progress { height: 6px; border-radius: 99px; background: var(--card-hover); overflow: hidden; margin: 12px 0; }
+.ly-progress > div { height: 100%; background: var(--primary); border-radius: 99px; transition: width .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  button, .ly-card, .ly-progress > div { transition: none; }
+  .ly-card:hover { transform: none; }
+}
