@@ -1,29 +1,10 @@
-# 叠号（自用版）
-
-
-
-
-把多个 AI 平台账号装进一个应用：各自独立登录、互不串号，可拉群协作、按账号分代理、本地加密备份迁移。基于 Tauri 2，支持 macOS（Apple Silicon / Intel）、Windows、Android； iOS 未签名包需自签（见下方说明）。
-
-
-
-
-**当前版本：v0.9.15** · [下载页（GitHub Release v0.9.15）](https://github.com/a3444604-coder/lianyi-diehao/releases/tag/v0.9.15) · [English README](README.en.md)
-
-
-
-
-## 项目介绍
-
-
-
-
-这是基于开源项目 [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) 的自用修改版（Apache-2.0，见 [LICENSE](LICENSE)）。目标是把多账号日常使用做得安静、本地、可控：不连原作者服务器、不上报数据、换设备靠本地加密备份迁移。
-
-
 
 
 与原版的主要区别：
+
+
+
+
 
 
 
@@ -36,7 +17,15 @@
 
 
 
+
+
+
+
 ## 功能概览
+
+
+
+
 
 
 
@@ -51,9 +40,11 @@
 
 
 
-## 界面预览
 
-以下为实际界面截图：桌面端主界面、多 AI 群聊、内置路由器代理池、移动端账号与额度、移动端独立对话、Cue 多角色。截图源自上游同源界面；自用版已按上文隐藏同步、更新、交流群等入口，实际界面以安装包为准。
+
+
+
+## 界面预览
 
 <p align="center">
   <img src="docs/screenshots/desktop-v05-overview.png" alt="桌面端主界面" width="90%" />
@@ -75,7 +66,15 @@
 
 
 
+
+
+
+
 到 [Release v0.9.15](https://github.com/a3444604-coder/lianyi-diehao/releases/tag/v0.9.15) 下载对应平台包。所有包均未做商业代码签名，系统会弹安全提示，按下面处理：
+
+
+
+
 
 
 
@@ -91,15 +90,17 @@
 
 
 
+
+
+
+
 > 不确定 Mac 芯片：左上角苹果菜单 →「关于本机」，芯片写 Apple M 系列选 arm64，写 Intel 选 intel。
 
 
 
 
-## 快速开始
 
 
 
 
-1. 左侧选平台，点「+ 新增」登录账号。Google 登录被拦时，在 Chrome 登录好后导出 Cookie 粘贴导入。
-2. 每个账号独
+## 快速
