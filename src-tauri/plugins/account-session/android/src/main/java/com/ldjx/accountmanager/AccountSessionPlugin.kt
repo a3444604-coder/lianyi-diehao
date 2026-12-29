@@ -1061,7 +1061,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         thread(name = "maam-update-fetch") {
             var conn: HttpURLConnection? = null
             try {
-                conn = openHttpConnection(args.url, args.userAgent, args.accept, 20_000)
+                conn = openHttpConnection(args.url, args.userAgent, args.accept, 25_000)
                 val status = conn.responseCode
                 val stream = if (status in 200..299) conn.inputStream else conn.errorStream
                 val body = if (stream != null) {
@@ -1073,7 +1073,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                             val n = input.read(buf)
                             if (n <= 0) break
                             totalRead += n
-                            if (totalRead > 2 * 1024 * 1024) {
+                            if (totalRead > 10 * 1024 * 1024) {
                                 throw IllegalStateException(AccountSessionLanguage.text("响应内容过大", "Response body too large"))
                             }
                             out.write(buf, 0, n)

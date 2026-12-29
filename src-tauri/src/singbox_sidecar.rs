@@ -1355,15 +1355,16 @@ async fn send_subscription_get(
   no_proxy: bool,
   user_agent: &str,
 ) -> Result<reqwest::Response, reqwest::Error> {
+  // Subscription panels/CDNs often mishandle h2; force HTTP/1.1.
   let mut builder = if accept_invalid_certs {
     crate::platform::new_reqwest_client_builder_insecure_http1()
       .no_gzip()
       .no_deflate()
   } else {
-    crate::platform::new_reqwest_client_builder()
+    crate::platform::new_reqwest_client_builder_with_alpn(true).http1_only()
   }
-  .connect_timeout(Duration::from_secs(6))
-  .timeout(Duration::from_secs(12))
+  .connect_timeout(Duration::from_secs(8))
+  .timeout(Duration::from_secs(20))
   .user_agent(user_agent);
   if no_proxy {
     builder = builder.no_proxy();
@@ -1477,94 +1478,101 @@ async fn fetch_via_system_curl(url: &str, user_agent: &str) -> Result<Vec<Subscr
   parse_subscription_content(clean_body)
 }
 
-async fn race_subscription_fetch(
-  url: &str,
-  accept_invalid_certs: bool,
-  user_agent: &str,
+#[cfg(mobile)]
+async fn fetch_via_native(
+  app: tauri::AppHandle,
+  url: String,
+  user_agent: &'static str,
 ) -> Result<Vec<SubscriptionNode>, String> {
-  let f_proxy = fetch_via_reqwest(url, accept_invalid_certs, false, user_agent);
-  let f_direct = fetch_via_reqwest(url, accept_invalid_certs, true, user_agent);
-  tokio::pin!(f_proxy);
-  tokio::pin!(f_direct);
-  tokio::select! {
-    res_proxy = &mut f_proxy => match res_proxy {
-      Ok(nodes) => Ok(nodes),
-      Err(err) => match f_direct.await {
-        Ok(nodes) => Ok(nodes),
-        Err(_) => Err(err),
-      },
-    },
-    res_direct = &mut f_direct => match res_direct {
-      Ok(nodes) => Ok(nodes),
-      Err(_) => match f_proxy.await {
-        Ok(nodes) => Ok(nodes),
-        Err(err) => Err(err),
-      },
-    },
+  // Native URLSession/HttpURLConnection: respects the system VPN/proxy
+  // stack and Happy Eyeballs, unlike raw reqwest sockets on iOS.
+  let resp = crate::platform::mobile::fetch_text(&app, &url, user_agent, Some("*/*"))
+    .await
+    .map_err(|e| format!("拉取订阅失败: {e}"))?;
+  if !(200..300).contains(&resp.status) {
+    return Err(format!("订阅服务器返回异常状态 HTTP {}", resp.status));
   }
+  let clean_body = resp.body.strip_prefix('\u{feff}').unwrap_or(&resp.body);
+  if clean_body.trim().is_empty() {
+    return Err("订阅服务器返回空内容".to_string());
+  }
+  parse_subscription_content(clean_body)
 }
 
-pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNode>, String> {
+pub async fn fetch_subscription_nodes(
+  app: &tauri::AppHandle,
+  source: &str,
+) -> Result<Vec<SubscriptionNode>, String> {
   let trimmed = source.trim();
   if trimmed.is_empty() {
     return Err("请输入订阅链接或节点分享内容".to_string());
   }
-  if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-    return tokio::time::timeout(Duration::from_secs(45), async {
-      let mut first_err: Option<String> = None;
-      for ua in SUBSCRIPTION_USER_AGENTS {
-        match tokio::time::timeout(
-          Duration::from_secs(5),
-          race_subscription_fetch(trimmed, false, ua),
-        )
-        .await
-        {
-          Ok(Ok(nodes)) => return Ok(nodes),
-          Ok(Err(err)) => {
-            if first_err.is_none() {
-              first_err = Some(err);
-            }
-          }
-          Err(_) => {
-            if first_err.is_none() {
-              first_err = Some("拉取订阅超时".to_string());
-            }
-          }
-        }
-      }
-      let fallback_uas = [
-        "clash.meta/1.19.15",
-        "Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0",
-      ];
-      for ua in fallback_uas {
-        if let Ok(Ok(nodes)) = tokio::time::timeout(
-          Duration::from_secs(5),
-          race_subscription_fetch(trimmed, true, ua),
-        )
-        .await
-        {
-          return Ok(nodes);
-        }
-      }
-      #[cfg(desktop)]
-      {
-        for ua in fallback_uas {
-          if let Ok(Ok(nodes)) = tokio::time::timeout(
-            Duration::from_secs(6),
-            fetch_via_system_curl(trimmed, ua),
-          )
-          .await
-          {
-            return Ok(nodes);
-          }
-        }
-      }
-      Err(first_err.unwrap_or_else(|| "拉取订阅失败".to_string()))
-    })
-    .await
-    .unwrap_or_else(|_| Err("拉取订阅超时，请检查网络连接或代理设置".to_string()));
+  if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+    return parse_subscription_content(trimmed);
   }
-  parse_subscription_content(trimmed)
+  let url = trimmed.to_string();
+  // Race every strategy in parallel instead of trying UAs sequentially:
+  // sequential 5s attempts summed past the frontend timeout on iOS, where
+  // there is no curl fallback. First success wins; overall cap 30s.
+  let (tx, mut rx) = tokio::sync::mpsc::channel::<Result<Vec<SubscriptionNode>, String>>(16);
+  let spawn_attempt = |fut: std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<Vec<SubscriptionNode>, String>> + Send>,
+  >| {
+    let tx = tx.clone();
+    tokio::spawn(async move {
+      let _ = tx.send(fut.await).await;
+    });
+  };
+  #[cfg(mobile)]
+  {
+    if url.starts_with("https://") {
+      for ua in ["clash.meta/1.19.15", "Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0"] {
+        spawn_attempt(Box::pin(fetch_via_native(app.clone(), url.clone(), ua)));
+      }
+    }
+  }
+  #[cfg(not(mobile))]
+  let _ = app;
+  for (ua, no_proxy, insecure) in [
+    ("clash.meta/1.19.15", false, false),
+    ("clash.meta/1.19.15", true, false),
+    ("Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0", true, false),
+    ("sing-box 1.12.24", true, false),
+    ("clash.meta/1.19.15", true, true),
+  ] {
+    let url = url.clone();
+    spawn_attempt(Box::pin(async move {
+      fetch_via_reqwest(&url, insecure, no_proxy, ua).await
+    }));
+  }
+  #[cfg(desktop)]
+  for ua in ["clash.meta/1.19.15", "Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0"] {
+    let url = url.clone();
+    spawn_attempt(Box::pin(async move {
+      fetch_via_system_curl(&url, ua).await
+    }));
+  }
+  drop(tx);
+  let deadline = tokio::time::sleep(Duration::from_secs(30));
+  tokio::pin!(deadline);
+  let mut errors: Vec<String> = Vec::new();
+  loop {
+    tokio::select! {
+      _ = &mut deadline => break,
+      item = rx.recv() => match item {
+        Some(Ok(nodes)) => return Ok(nodes),
+        Some(Err(err)) => errors.push(err),
+        None => break,
+      },
+    }
+  }
+  // Surface the most informative error instead of a generic timeout.
+  let best = errors
+    .iter()
+    .find(|e| e.contains("HTTP") || e.contains("解析") || e.contains("空内容"))
+    .or_else(|| errors.first())
+    .cloned();
+  Err(best.unwrap_or_else(|| "拉取订阅超时，请检查网络连接或代理设置".to_string()))
 }
 
 #[cfg(any(desktop, test))]

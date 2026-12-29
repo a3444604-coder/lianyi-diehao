@@ -1235,7 +1235,7 @@ public class AccountSessionPlugin: Plugin {
         invoke.reject(AccountSessionLanguage.text("仅允许 HTTPS 更新地址", "Only HTTPS update URLs are allowed"))
         return
       }
-      var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+      var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
       if !args.userAgent.isEmpty {
         req.setValue(args.userAgent, forHTTPHeaderField: "User-Agent")
       }
@@ -1260,7 +1260,7 @@ public class AccountSessionPlugin: Plugin {
           return
         }
         let payload = data ?? Data()
-        if payload.count > 2 * 1024 * 1024 {
+        if payload.count > 10 * 1024 * 1024 {
           invoke.reject(AccountSessionLanguage.text("响应内容过大", "Response body too large"))
           return
         }

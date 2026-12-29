@@ -1016,9 +1016,10 @@ impl SessionManager {
 
   pub async fn fetch_subscription_nodes(
     &self,
+    app: &tauri::AppHandle,
     source: &str,
   ) -> Result<Vec<SubscriptionNode>, String> {
-    crate::singbox_sidecar::fetch_subscription_nodes(source).await
+    crate::singbox_sidecar::fetch_subscription_nodes(app, source).await
   }
 
   #[allow(clippy::too_many_arguments)]

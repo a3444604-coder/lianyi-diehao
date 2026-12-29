@@ -1023,7 +1023,7 @@ export const english = {
   "复制失败，请点击保存 .maam 文件": "Could not copy. Save the .maam file instead.",
   "默认代理池": "Default proxy pool",
   "代理池 {0}": "Proxy pool {0}",
-  "拉取订阅超时（30秒），请检查网络或订阅链接": "Subscription fetch timed out (30s). Check your network or subscription URL.",
+  "拉取订阅超时（45秒），请检查网络或订阅链接": "Subscription fetch timed out (45s). Check your network or subscription URL.",
   "请先输入订阅链接或分享节点内容": "Enter a subscription URL or a shared node link",
   "请先勾选至少 1 个订阅节点": "Select at least one subscription node",
   "请先输入至少一条代理地址": "Enter at least one proxy address",

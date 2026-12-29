@@ -1539,6 +1539,7 @@ async fn update_relay_proxy_settings(
 
 #[tauri::command]
 async fn fetch_subscription_nodes(
+  app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
   webview: tauri::Webview,
   source: String,
@@ -1546,7 +1547,7 @@ async fn fetch_subscription_nodes(
   if webview.label() != "manager" {
     return Err("仅账号管理页可以拉取订阅节点".to_string());
   }
-  mgr.fetch_subscription_nodes(&source).await
+  mgr.fetch_subscription_nodes(&app, &source).await
 }
 
 #[tauri::command]

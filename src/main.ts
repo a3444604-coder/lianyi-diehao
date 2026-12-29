@@ -28215,8 +28215,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           invoke<SubscriptionNode[]>("fetch_subscription_nodes", { source }),
           new Promise<never>((_, reject) => {
             timerId = setTimeout(
-              () => reject(new Error(t("拉取订阅超时（30秒），请检查网络或订阅链接"))),
-              30000
+              () => reject(new Error(t("拉取订阅超时（45秒），请检查网络或订阅链接"))),
+              45000
             );
           }),
         ]).finally(() => {
