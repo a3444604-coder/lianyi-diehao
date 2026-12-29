@@ -1,3 +1,5 @@
+**图文教程**: https://a3444604-coder.github.io/lianyi-diehao/
+
 
 
 与原版的主要区别：
