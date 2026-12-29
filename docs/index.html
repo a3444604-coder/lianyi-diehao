@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>叠号 · 教程</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#17202b;background:#f6f8fc;line-height:1.7}
+header{background:linear-gradient(135deg,#1556e8,#0ea5e9);color:#fff;padding:56px 20px;text-align:center}
+h1{font-size:42px;margin:0 0 8px}header p{opacity:.92;margin:4px 0}
+.btn{display:inline-block;background:#fff;color:#1556e8;font-weight:700;padding:12px 26px;border-radius:12px;text-decoration:none;margin:14px 6px 0}
+main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+section{background:#fff;border-radius:18px;padding:26px;margin:18px 0;box-shadow:0 4px 24px rgba(20,40,80,.06)}
+h2{margin-top:0;color:#1556e8}img{max-width:100%;border-radius:12px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:#f0f5ff;border-radius:14px;padding:16px}.card a{color:#1556e8;font-weight:700;text-decoration:none}
+code{background:#eef2f8;padding:2px 6px;border-radius:6px}pre{background:#17202b;color:#dbeafe;padding:14px;border-radius:12px;overflow:auto}
+.notice{background:#fff7e6;border:1px solid #ffd88a;border-radius:14px;padding:16px}
+footer{text-align:center;color:#7a8798;padding:30px}
+</style></head><body>
+<header><h1>叠号</h1><p>多个 AI 平台账号装进一个应用 · 独立登录不串号 · 群聊协作 · 代理池 · 本地加密备份</p>
+<p>支持 macOS / Windows / Android / iOS · 干净自用版：无遥测、无云同步、不连原作者服务器</p>
+<a class="btn" href="https://github.com/a3444604-coder/lianyi-diehao/releases/tag/v0.9.15">⬇ 下载最新版</a>
+<a class="btn" href="#guide">📖 图文教程</a></header>
+<main>
+<section><h2>实际界面</h2>
+<img src="screenshots/desktop-v05-overview.png" alt="桌面端总览">
+<div class="grid"><img src="screenshots/desktop-group-chat.png" alt="群聊"><img src="screenshots/desktop-v05-proxy-pool.png" alt="代理池"></div>
+<div class="grid"><img src="screenshots/android-muse-accounts.png" alt="手机账号"><img src="screenshots/android-muse-chat.png" alt="手机会话"></div>
+</section>
+<section id="guide"><h2>下载与安装</h2><div class="grid">
+<div class="card"><b>Mac Intel</b><br><a href="https://github.com/a3444604-coder/lianyi-diehao/releases/download/v0.9.15/diehao-mac-intel.dmg">diehao-mac-intel.dmg</a><br>拖进「应用程序」；提示已损坏执行：<pre>xattr -rd com.apple.quarantine /Applications/叠号.app</pre></div>
+<div class="card"><b>Mac M 芯片</b><br><a href="https://github.com/a3444604-coder/lianyi-diehao/releases/download/v0.9.15/diehao-mac-arm64.dmg">diehao-mac-arm64.dmg</a><br>同上处理隔离提示。</div>
+<div class="card"><b>Windows</b><br><a href="https://github.com/a3444604-coder/lianyi-diehao/releases/download/v0.9.15/diehao-windows-x64-setup.exe">diehao-windows-x64-setup.exe</a><br>SmartScreen 点「更多信息 → 仍要运行」。</div>
+<div class="card"><b>Android</b><br><a href="https://github.com/a3444604-coder/lianyi-diehao/releases/download/v0.9.15/diehao-android-arm64.apk">diehao-android-arm64.apk</a><br>允许安装未知应用；升级前先导出备份再卸载旧版。</div>
+<div class="card"><b>iOS</b><br><a href="https://github.com/a3444604-coder/lianyi-diehao/releases/download/v0.9.15/diehao-ios-unsigned.ipa">diehao-ios-unsigned.ipa</a>（未签名）<br>需 AltStore / SideStore / 爱思助手自签，免费签名 7 天续签。低版本 iOS 可用（网页代理自动降级）。</div>
+</div></section>
+<section><h2>3 分钟快速开始</h2><ol>
+<li>左侧选平台，点「+ 新增」登录账号；Google 登录被拦时在 Chrome 登录后导出 Cookie 粘贴导入。</li>
+<li>每个账号独立会话，切换不串号；点账号名可改备注。</li>
+<li>需要几个 AI 一起干活时拉群协作；额度在账号列表看。</li></ol></section>
+<section><h2>导入备份（电脑 ↔ 手机）</h2><ol>
+<li>电脑：顶栏「备份」→ 导出加密备份（.maam），设口令导出。</li>
+<li>把 .maam 传到手机（微信/数据线均可，文件已加密）。</li>
+<li>手机：「我 → 加密备份」→ 导入选文件输口令。合并导入，不删已有账号。</li>
+<li>代理池在本机无节点时，导入会自动解绑直连，拉取解析节点后可重新绑定。</li></ol></section>
+<section><h2>代理池</h2><ol>
+<li>「代理池管理 → 新建代理池」，填订阅链接点「拉取解析」，或手动填节点。</li>
+<li>勾选账号分配保存，可测速看延迟。只在本机供绑定账号用，不改系统代理。</li>
+<li>订阅链接含个人令牌，不要发给别人。</li></ol></section>
+<section><h2>公告</h2><div class="notice"><b>Muse 成品号 · 10亿 / 310亿 · 短期 / 长期账号</b><br>微信 lhj1277834 · QQ 1277834</div></section>
+<section><h2>联系方式</h2><p>微信：<code>lhj1277834</code>　QQ：<code>1277834</code></p>
+<p>项目：<a href="https://github.com/a3444604-coder/lianyi-diehao">github.com/a3444604-coder/lianyi-diehao</a>（Apache-2.0，基于开源项目 ldjx7/multi-agent-account-manager 修改）</p></section>
+</main><footer>叠号自用版 · 数据全部存本地</footer></body></html>
