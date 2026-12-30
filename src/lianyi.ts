@@ -30,6 +30,7 @@ const SKILL_KEY = "lianyi_account_skills";
 const PINNED_SKILL: SkillRepo = {
   full_name: "a3444604-coder/muse-video-match",
   description: "穿搭视频复刻：换角定妆图预览、构图网格、三栏逐帧复核、清晰度增强与补帧",
+  cn_desc: "穿搭视频复刻：换角定妆图预览、构图网格、三栏逐帧复核、清晰度增强与补帧",
   stargazers_count: 0,
   html_url: "https://github.com/a3444604-coder/muse-video-match",
   default_branch: "main",
@@ -102,6 +103,42 @@ function providers(): ProviderInfo[] { return (deps.getSnapshot()?.providers ?? 
 function accountLabel(a: AccountRecord): string { return `${a.alias || a.accountEmail || a.uuid}（${a.providerId}）`; }
 
 /* ---------------- Skill 大全 ---------------- */
+
+
+/* 英文简介自动译中文：免费接口（谷歌翻译 + MyMemory 兜底），结果本地缓存 */
+const TRANSLATE_CACHE_KEY = "lianyi_skill_desc_zh";
+function loadTranslateCache(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(TRANSLATE_CACHE_KEY) || "{}"); } catch { return {}; }
+}
+async function translateToZh(text: string): Promise<string> {
+  const src = text.trim().slice(0, 500);
+  if (!src || /[\u4e00-\u9fff]/.test(src)) return src;
+  const cache = loadTranslateCache();
+  if (cache[src]) return cache[src];
+  let out = "";
+  try {
+    const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(src)}`);
+    if (res.ok) {
+      const data = (await res.json()) as unknown[][][];
+      out = (data[0] ?? []).map((seg) => String((seg as unknown[])[0] ?? "")).join("");
+    }
+  } catch { /* 走兜底 */ }
+  if (!out) {
+    try {
+      const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(src)}&langpair=en|zh-CN`);
+      if (res.ok) {
+        const data = (await res.json()) as { responseData?: { translatedText?: string } };
+        out = data.responseData?.translatedText ?? "";
+      }
+    } catch { /* 翻译失败保留英文 */ }
+  }
+  if (out && out !== src) {
+    cache[src] = out;
+    try { localStorage.setItem(TRANSLATE_CACHE_KEY, JSON.stringify(cache)); } catch { /* 缓存满忽略 */ }
+    return out;
+  }
+  return src;
+}
 
 async function ghSearch(q: string, perPage = 24): Promise<SkillRepo[]> {
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${perPage}`;
@@ -234,11 +271,12 @@ function openSkillHub(): void {
         <div class="ly-card">
           <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 · 我的 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
           ${r.cn_name ? `<div class="ly-meta">${esc(r.full_name)}${r.cn_cat ? ` · ${esc(r.cn_cat)}` : ""}</div>` : ""}
-          <p>${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
+          <p data-desc="${i}">${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
           <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
           <div class="ly-row" style="margin:0">
             <button class="ly-btn" data-apply="${i}" type="button">一键应用到账号</button>
             <button class="ly-btn ghost" data-open="${esc(r.html_url)}" type="button">GitHub</button>
+            ${!r.cn_desc && r.description ? `<button class="ly-btn ghost" data-translate="${i}" type="button">翻译</button>` : ""}
           </div>
         </div>`).join("");
       grid.querySelectorAll<HTMLButtonElement>("[data-apply]").forEach((btn) => {
@@ -250,6 +288,18 @@ function openSkillHub(): void {
       });
       grid.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
         btn.addEventListener("click", () => window.open(btn.dataset.open, "_blank"));
+      });
+      grid.querySelectorAll<HTMLButtonElement>("[data-translate]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const i = Number(btn.dataset.translate);
+          const repo = repos[i];
+          if (!repo?.description) return;
+          btn.disabled = true; btn.textContent = "翻译中…";
+          const zh = await translateToZh(repo.description);
+          const el = grid.querySelector(`[data-desc="${i}"]`);
+          if (el && zh && zh !== repo.description) { el.textContent = zh; btn.textContent = "已翻译"; }
+          else { btn.disabled = false; btn.textContent = "翻译失败重试"; }
+        });
       });
     } catch (err) {
       status.textContent = String(err instanceof Error ? err.message : err);
