@@ -140,6 +140,33 @@ async function translateToZh(text: string): Promise<string> {
   const cache = loadTranslateCache();
   if (cache[src]) return cache[src];
   let out = "";
+  // 0) 国内直连通道（有道/腾讯）：不依赖代理，国内网络最稳
+  try {
+    const res = await fetchTimeout(`https://fanyi.youdao.com/translate?&doctype=json&type=EN2ZH_CN&i=${encodeURIComponent(src)}`, 8000);
+    if (res.ok) {
+      const data = (await res.json()) as { translateResult?: Array<Array<{ tgt?: string }>> };
+      out = (data.translateResult ?? []).flat().map((seg) => seg.tgt ?? "").join("");
+    }
+  } catch { /* 走下一通道 */ }
+  if (!validZh(out, src)) out = "";
+  if (!out) {
+    try {
+      const res = await fetchTimeout("https://transmart.qq.com/api/imt", 8000, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          header: { fn: "auto_translation", client_key: `browser-chrome-120-Windows 10-${Math.random().toString(36).slice(2)}-${Date.now()}` },
+          type: "plain", model_category: "normal", text_domain: "",
+          source: { lang: "en", text_list: [src] }, target: { lang: "zh" },
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { auto_translation?: string[] };
+        out = (data.auto_translation ?? []).join("");
+      }
+    } catch { /* 走下一通道 */ }
+    if (!validZh(out, src)) out = "";
+  }
   // 1) 后端免费翻译：请求从原生层发出并走中转代理，
   //    网页直连谷歌翻译在国内常被墙，这条最稳
   if (deps.translateText) {
