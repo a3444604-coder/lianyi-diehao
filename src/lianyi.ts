@@ -6,8 +6,9 @@ import type { AccountRecord, GroupChatRecord, ManagerSnapshot, ProviderInfo } fr
 export interface LianyiDeps {
   getSnapshot: () => ManagerSnapshot | null;
   callCommand: (cmd: string, args?: Record<string, unknown>) => Promise<boolean>;
-  // 隐藏/恢复原生账号网页层：不隐藏的话它会盖住弹窗（白色遮挡）
-  setModalActive?: (active: boolean) => Promise<void>;
+  // 面板开/关通知主界面，由主界面统一同步原生网页层显隐（避免两边状态打架）
+  onPanelChange?: (open: boolean) => void;
+  openExternal?: (url: string) => Promise<void>;
 }
 
 interface SkillRepo {
@@ -79,16 +80,18 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 }
 
+export function isLianyiPanelOpen(): boolean { return panel !== null; }
+
 function closePanel(): void {
   if (!panel) return;
   panel.remove(); panel = null;
-  void deps.setModalActive?.(false).catch(() => undefined);
+  deps.onPanelChange?.(false);
 }
 
 function openPanel(title: string, sub: string): HTMLElement {
   const wasOpen = Boolean(panel);
   panel?.remove(); panel = null;
-  if (!wasOpen) void deps.setModalActive?.(true).catch(() => undefined);
+  if (!wasOpen) deps.onPanelChange?.(true);
   panel = document.createElement("div");
   panel.className = "ly-panel";
   panel.innerHTML = `<div class="ly-head"><div><h2>${esc(title)}</h2><div class="ly-sub">${esc(sub)}</div></div>
@@ -98,8 +101,18 @@ function openPanel(title: string, sub: string): HTMLElement {
   return panel.querySelector(".ly-body") as HTMLElement;
 }
 
+async function fetchTimeout(url: string, ms = 15000, init?: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ctrl.signal }); }
+  finally { clearTimeout(timer); }
+}
+
 function accounts(): AccountRecord[] { return deps.getSnapshot()?.accounts ?? []; }
-function providers(): ProviderInfo[] { return (deps.getSnapshot()?.providers ?? []).filter((p) => p.enabled); }
+const UNSUPPORTED_PROVIDER_IDS = new Set(["grok", "instinct", "gemini", "api"]);
+function providers(): ProviderInfo[] {
+  return (deps.getSnapshot()?.providers ?? []).filter((p) => p.enabled && (p.isCustom || !UNSUPPORTED_PROVIDER_IDS.has(p.id)));
+}
 function accountLabel(a: AccountRecord): string { return `${a.alias || a.accountEmail || a.uuid}（${a.providerId}）`; }
 
 /* ---------------- Skill 大全 ---------------- */
@@ -117,7 +130,7 @@ async function translateToZh(text: string): Promise<string> {
   if (cache[src]) return cache[src];
   let out = "";
   try {
-    const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(src)}`);
+    const res = await fetchTimeout(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(src)}`);
     if (res.ok) {
       const data = (await res.json()) as unknown[][][];
       out = (data[0] ?? []).map((seg) => String((seg as unknown[])[0] ?? "")).join("");
@@ -125,7 +138,7 @@ async function translateToZh(text: string): Promise<string> {
   } catch { /* 走兜底 */ }
   if (!out) {
     try {
-      const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(src)}&langpair=en|zh-CN`);
+      const res = await fetchTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(src)}&langpair=en|zh-CN`);
       if (res.ok) {
         const data = (await res.json()) as { responseData?: { translatedText?: string } };
         out = data.responseData?.translatedText ?? "";
@@ -134,6 +147,8 @@ async function translateToZh(text: string): Promise<string> {
   }
   if (out && out !== src) {
     cache[src] = out;
+    const keys = Object.keys(cache);
+    if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete cache[k];
     try { localStorage.setItem(TRANSLATE_CACHE_KEY, JSON.stringify(cache)); } catch { /* 缓存满忽略 */ }
     return out;
   }
@@ -142,7 +157,7 @@ async function translateToZh(text: string): Promise<string> {
 
 async function ghSearch(q: string, perPage = 24): Promise<SkillRepo[]> {
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${perPage}`;
-  const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+  const res = await fetchTimeout(url, 15000, { headers: { Accept: "application/vnd.github+json" } });
   if (!res.ok) throw new Error(`GitHub 搜索失败 ${res.status}（未登录限流时稍后再试）`);
   const data = (await res.json()) as { items?: SkillRepo[] };
   return data.items ?? [];
@@ -185,63 +200,82 @@ async function searchSkills(query: string): Promise<SkillRepo[]> {
   items = items.filter((r) => r.full_name !== PINNED_SKILL.full_name);
   let pinned = PINNED_SKILL;
   try {
-    const pr = await fetch(`https://api.github.com/repos/${PINNED_SKILL.full_name}`, { headers: { Accept: "application/vnd.github+json" } });
-    if (pr.ok) pinned = { ...PINNED_SKILL, ...((await pr.json()) as SkillRepo) };
+    const pr = await fetchTimeout(`https://api.github.com/repos/${PINNED_SKILL.full_name}`, 8000, { headers: { Accept: "application/vnd.github+json" } });
+    if (pr.ok) {
+      const live = (await pr.json()) as SkillRepo;
+      pinned = { ...PINNED_SKILL, stargazers_count: live.stargazers_count, default_branch: live.default_branch || PINNED_SKILL.default_branch, language: live.language };
+    }
   } catch { /* 用内置置顶信息 */ }
   return [pinned, ...items];
 }
 
 async function fetchSkillContent(repo: SkillRepo): Promise<string> {
   const paths = ["SKILL.md", "skill.md", "skills/SKILL.md", "README.md"];
+  const branch = (repo.default_branch || "main").split("/").map(encodeURIComponent).join("/");
   for (const p of paths) {
     try {
-      const res = await fetch(`https://raw.githubusercontent.com/${repo.full_name}/${repo.default_branch}/${p}`);
-      if (res.ok) return await res.text();
+      const res = await fetchTimeout(`https://raw.githubusercontent.com/${repo.full_name}/${branch}/${p}`, 15000);
+      if (res.ok) {
+        const text = await res.text();
+        if (text.trim()) return text.slice(0, 120000);
+      }
     } catch { /* try next */ }
   }
   return repo.description ?? repo.full_name;
 }
 
 async function applySkill(repo: SkillRepo, accountKey: string, status: HTMLElement): Promise<void> {
-  const [providerId, uuid] = accountKey.split(":");
+  const sep = accountKey.indexOf(":");
+  const providerId = sep > 0 ? accountKey.slice(0, sep) : "";
+  const uuid = sep > 0 ? accountKey.slice(sep + 1) : "";
   const account = accounts().find((a) => a.providerId === providerId && a.uuid === uuid);
   if (!account) { status.textContent = "先选一个账号"; return; }
   status.textContent = `正在拉取 ${repo.full_name} …`;
-  const content = await fetchSkillContent(repo);
-  // 1) 存到该账号的本地 skill 列表
-  let store: Record<string, Array<{ name: string; repo: string; content: string; appliedAtMs: number }>> = {};
-  try { store = JSON.parse(localStorage.getItem(SKILL_KEY) || "{}"); } catch { store = {}; }
-  const list = store[accountKey] ?? [];
-  if (!list.some((s) => s.repo === repo.full_name)) {
-    list.push({ name: repo.full_name.split("/").pop() || repo.full_name, repo: repo.full_name, content, appliedAtMs: Date.now() });
+  try {
+    const content = await fetchSkillContent(repo);
+    // 1) 存到该账号的本地 skill 列表（配额满时降级存截断版，仍不中断）
+    let savedLocal = true;
+    try {
+      let store: Record<string, Array<{ name: string; repo: string; content: string; appliedAtMs: number }>> = {};
+      try { store = JSON.parse(localStorage.getItem(SKILL_KEY) || "{}"); } catch { store = {}; }
+      const list = (store[accountKey] ?? []).filter((x) => x.repo !== repo.full_name);
+      list.push({ name: repo.full_name.split("/").pop() || repo.full_name, repo: repo.full_name, content, appliedAtMs: Date.now() });
+      store[accountKey] = list;
+      try { localStorage.setItem(SKILL_KEY, JSON.stringify(store)); }
+      catch {
+        list[list.length - 1].content = content.slice(0, 8000);
+        localStorage.setItem(SKILL_KEY, JSON.stringify(store));
+      }
+    } catch { savedLocal = false; }
+    // 2) 账号所在群聊同步为共享技能
+    const groups: GroupChatRecord[] = deps.getSnapshot()?.groupChats ?? [];
+    let groupCount = 0; let groupFail = 0;
+    for (const g of groups) {
+      if (!g.members.some((m) => m.providerId === providerId && m.uuid === uuid)) continue;
+      if ((g.sharedSkills ?? []).some((x) => x.name === repo.full_name)) continue;
+      const ok = await deps.callCommand("update_group_knowledge", {
+        groupId: g.id,
+        sharedContext: g.sharedContext ?? "",
+        sharedSkills: [...(g.sharedSkills ?? []), {
+          id: `ly-${Date.now()}-${groupCount + groupFail}`,
+          name: repo.full_name,
+          description: repo.cn_desc ?? repo.description ?? "",
+          content: content.slice(0, 8000),
+          enabled: true,
+        }],
+        museSessionMode: g.museSessionMode ?? "side_chat",
+        memberRoles: g.memberRoles ?? [],
+      }).catch(() => false);
+      if (ok) groupCount += 1; else groupFail += 1;
+    }
+    // 3) 复制安装文本
+    const installText = `请把下面这个开源 skill 安装到你的技能库并启用（来源 https://github.com/${repo.full_name}）：\n\n${content}`;
+    let copied = true;
+    try { await navigator.clipboard.writeText(installText); } catch { copied = false; }
+    status.textContent = `已应用到 ${accountLabel(account)}：${savedLocal ? "本地 skill 列表已保存" : "本地保存失败（空间不足）"}${groupCount ? `，同步到 ${groupCount} 个群聊共享技能` : ""}${groupFail ? `，${groupFail} 个群聊同步失败` : ""}，${copied ? "安装文本已复制，打开该账号粘贴发送即可" : "复制失败，请点 GitHub 打开仓库手动复制 SKILL.md"}。`;
+  } catch (err) {
+    status.textContent = `应用失败：${err instanceof Error ? err.message : String(err)}`;
   }
-  store[accountKey] = list;
-  localStorage.setItem(SKILL_KEY, JSON.stringify(store));
-  // 2) 账号所在群聊同步为共享技能（真注入群聊成员）
-  const groups: GroupChatRecord[] = deps.getSnapshot()?.groupChats ?? [];
-  let groupCount = 0;
-  for (const g of groups) {
-    if (!g.members.some((m) => m.providerId === providerId && m.uuid === uuid)) continue;
-    if ((g.sharedSkills ?? []).some((s) => s.name === repo.full_name)) continue;
-    const ok = await deps.callCommand("update_group_knowledge", {
-      groupId: g.id,
-      sharedContext: g.sharedContext ?? "",
-      sharedSkills: [...(g.sharedSkills ?? []), {
-        id: `ly-${Date.now()}-${groupCount}`,
-        name: repo.full_name,
-        description: repo.description ?? "",
-        content: content.slice(0, 8000),
-        enabled: true,
-      }],
-      museSessionMode: g.museSessionMode ?? "side_chat",
-      memberRoles: g.memberRoles ?? [],
-    });
-    if (ok) groupCount += 1;
-  }
-  // 3) 复制安装文本，打开账号后粘贴即可让该账号的 AI 装上
-  const installText = `请把下面这个开源 skill 安装到你的技能库并启用（来源 https://github.com/${repo.full_name}）：\n\n${content}`;
-  try { await navigator.clipboard.writeText(installText); } catch { /* clipboard may be unavailable */ }
-  status.textContent = `已应用到 ${accountLabel(account)}：本地 skill 列表已保存${groupCount ? `，同步到 ${groupCount} 个群聊共享技能` : ""}，安装文本已复制，打开该账号粘贴发送即可。`;
 }
 
 function openSkillHub(): void {
@@ -260,12 +294,15 @@ function openSkillHub(): void {
     <div class="ly-grid" id="ly-skill-grid"></div>`;
   const status = body.querySelector("#ly-skill-status") as HTMLElement;
   const grid = body.querySelector("#ly-skill-grid") as HTMLElement;
+  let searchSeq = 0;
   const run = async (override?: string): Promise<void> => {
+    const mySeq = ++searchSeq;
     const q = override ?? (body.querySelector("#ly-skill-q") as HTMLInputElement).value;
     status.textContent = "搜索中…";
     grid.innerHTML = "";
     try {
       const repos = await searchSkills(q);
+      if (mySeq !== searchSeq || !panel) return;
       status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
       grid.innerHTML = repos.map((r, i) => `
         <div class="ly-card">
@@ -280,14 +317,22 @@ function openSkillHub(): void {
           </div>
         </div>`).join("");
       grid.querySelectorAll<HTMLButtonElement>("[data-apply]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const repo = repos[Number(btn.dataset.apply)];
-          const key = (body.querySelector("#ly-skill-account") as HTMLSelectElement).value;
-          void applySkill(repo, key, status);
+        btn.addEventListener("click", async () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          try {
+            const repo = repos[Number(btn.dataset.apply)];
+            const key = (body.querySelector("#ly-skill-account") as HTMLSelectElement).value;
+            await applySkill(repo, key, status);
+          } finally { btn.disabled = false; }
         });
       });
       grid.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
-        btn.addEventListener("click", () => window.open(btn.dataset.open, "_blank"));
+        btn.addEventListener("click", () => {
+          const url = btn.dataset.open ?? "";
+          if (deps.openExternal) void deps.openExternal(url).catch(() => window.open(url, "_blank"));
+          else window.open(url, "_blank");
+        });
       });
       grid.querySelectorAll<HTMLButtonElement>("[data-translate]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -302,7 +347,9 @@ function openSkillHub(): void {
         });
       });
     } catch (err) {
-      status.textContent = String(err instanceof Error ? err.message : err);
+      if (mySeq !== searchSeq || !panel) return;
+      status.textContent = `搜索失败：${err instanceof Error ? err.message : String(err)}`;
+      grid.innerHTML = "";
     }
   };
   body.querySelectorAll<HTMLButtonElement>("[data-cat]").forEach((btn) => {
@@ -324,9 +371,15 @@ function openSkillHub(): void {
 /* ---------------- 半自动批量邮箱 ---------------- */
 
 function loadQueue(): QueueItem[] {
-  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as QueueItem[]; } catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((i): i is QueueItem => Boolean(i) && typeof (i as QueueItem).email === "string" && typeof (i as QueueItem).providerId === "string");
+  } catch { return []; }
 }
-function saveQueue(q: QueueItem[]): void { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
+function saveQueue(q: QueueItem[]): void {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch { /* 空间不足时仅内存队列 */ }
+}
 
 /** 只提取邮箱本身，粘贴内容里的链接/密码一律丢弃不保存。 */
 function parseEmails(text: string): string[] {
@@ -337,8 +390,9 @@ function parseEmails(text: string): string[] {
 function openBatchEmail(): void {
   const body = openPanel("批量导入邮箱", "半自动：依次打开登录页，验证码你自己填");
   const provs = providers();
-  const defaultPid = provs.find((p) => p.id === "cue")?.id ?? provs[0]?.id ?? "cue";
+  const defaultPid = provs.find((p) => p.id === "muse")?.id ?? provs[0]?.id ?? "muse";
   let queue = loadQueue();
+  let importing = false;
   body.innerHTML = `
     <div class="ly-row">
       <select class="ly-select" id="ly-batch-provider">
@@ -376,13 +430,21 @@ function openBatchEmail(): void {
     queue.forEach((i) => { if (i.state === "current") i.state = "pending"; });
     item.state = "current";
     saveQueue(queue); renderQueue();
-    status.textContent = `已打开 ${item.email} 的登录页，在页面里填邮箱和验证码，好了重新打开“批量邮箱”点“下一个”`;
-    if (item.uuid) await deps.callCommand("switch_account", { providerId: item.providerId, uuid: item.uuid });
-    // 关面板恢复原生网页层，不然登录页被面板/遮挡层盖住填不了验证码
+    if (item.uuid) {
+      const ok = await deps.callCommand("switch_account", { providerId: item.providerId, uuid: item.uuid }).catch(() => false);
+      if (!ok) {
+        item.state = "failed"; item.note = "打开账号失败";
+        saveQueue(queue); renderQueue();
+        status.textContent = `${item.email} 打开失败，点“下一个”跳过继续`;
+        return;
+      }
+    }
+    // 关面板恢复原生网页层，不然登录页被面板盖住填不了验证码
     closePanel();
   };
 
   const advance = async (mark: "done" | "skipped"): Promise<void> => {
+    if (importing) return;
     const cur = queue.find((i) => i.state === "current");
     if (cur) cur.state = mark;
     saveQueue(queue); renderQueue();
@@ -392,14 +454,22 @@ function openBatchEmail(): void {
   };
 
   body.querySelector("#ly-batch-import")?.addEventListener("click", async () => {
+    if (importing) return;
     const text = (body.querySelector("#ly-batch-text") as HTMLTextAreaElement).value;
     const pid = (body.querySelector("#ly-batch-provider") as HTMLSelectElement).value;
     const emails = parseEmails(text);
+    if (!pid) { status.textContent = "没有可用平台"; return; }
     if (!emails.length) { status.textContent = "没识别到邮箱"; return; }
+    importing = true;
     status.textContent = `导入 ${emails.length} 个…`;
-    queue = emails.map((email) => ({ email, providerId: pid, state: "pending" as const }));
+    // 合并已有队列：已完成的不重做，新邮箱追加，避免误点导入丢进度
+    const kept = queue.filter((i) => i.providerId === pid && (i.state === "done" || i.state === "skipped"));
+    const keptEmails = new Set(kept.map((i) => i.email));
+    queue = [...kept, ...emails.filter((e) => !keptEmails.has(e)).map((email) => ({ email, providerId: pid, state: "pending" as const }))];
     saveQueue(queue); renderQueue();
+    try {
     for (const item of queue) {
+      if (item.state !== "pending") continue;
       const existing = accounts().find((a) => a.providerId === pid && (a.alias === item.email || a.accountEmail === item.email));
       if (existing) { item.uuid = existing.uuid; continue; }
       const ok = await deps.callCommand("add_account", { providerId: pid, alias: item.email, proxyUrl: "", timezone: undefined });
@@ -411,8 +481,10 @@ function openBatchEmail(): void {
     const first = queue.find((i) => i.state === "pending");
     if (first) await openItem(first);
     else status.textContent = "没有可登录的账号";
+    } finally { importing = false; }
   });
   body.querySelector("#ly-batch-clear")?.addEventListener("click", () => {
+    if (importing) return;
     queue = []; saveQueue(queue); renderQueue(); status.textContent = "队列已清空";
   });
   body.querySelector("#ly-batch-next")?.addEventListener("click", () => void advance("done"));
@@ -431,8 +503,10 @@ export function initLianyiFeatures(d: LianyiDeps): void {
   (window as unknown as { __lyInit?: boolean }).__lyInit = true;
   document.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("#ly-top-skills")) openSkillHub();
-    else if (t.closest("#ly-top-batch")) openBatchEmail();
+    if (t.closest("#ly-top-skills, #ly-me-skills")) openSkillHub();
+    else if (t.closest("#ly-top-batch, #ly-me-batch")) openBatchEmail();
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && panel) { e.preventDefault(); e.stopPropagation(); closePanel(); }
+  }, true);
 }

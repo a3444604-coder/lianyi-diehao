@@ -233,3 +233,17 @@ body {
 :root[data-theme="dark"] .glass-topbar .glass-seg-pill {
   color: #5eead4 !important; background: rgba(20,184,166,.16) !important;
 }
+
+/* —— 自查修复：顶栏按钮不被挤压、小屏面板不溢出 —— */
+.lg-topbar-nav-chips .lg-topbar-chip { flex-shrink: 0; white-space: nowrap; }
+.ly-select { max-width: 100%; }
+@media (max-width: 640px) {
+  .ly-panel { inset: 0 !important; border-radius: 0; border: none; }
+  .ly-head { padding: 14px 16px; }
+  .ly-body { padding: 14px 16px; }
+  .ly-grid { grid-template-columns: 1fr; }
+  .ly-input { min-width: 0; flex: 1 1 100%; }
+  .ly-select { flex: 1 1 auto; min-width: 0; }
+  .ly-queue-item { flex-wrap: wrap; }
+  .ly-queue-item .ly-state { margin-left: 0; }
+}

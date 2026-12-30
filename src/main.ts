@@ -45,7 +45,7 @@ if (typeof window !== "undefined") {
   });
 }
 import "./styles.css";
-import { initLianyiFeatures } from "./lianyi";
+import { initLianyiFeatures, isLianyiPanelOpen } from "./lianyi";
 import {
   attachLiquidLens,
   animateModalMorphClose,
@@ -4020,6 +4020,7 @@ function waitNextFramePainted(): Promise<void> {
 
 function computeDesktopOverlayShouldHide(): boolean {
   return (
+    isLianyiPanelOpen() ||
     modal.kind !== "none" ||
     hasActiveExtensionModal() ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
@@ -14671,7 +14672,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   activeTab === "sub"
                     ? `
                       <div class="sync-inline-row">
-                        <input id="pool-sub-url-input" class="modal-input" maxlength="2048" placeholder="${tHtml("粘贴机场订阅链接（Clash / Base64）或 vless:// / ss:// 节点链接")}" value="${escapeHtml(ppModal.subUrlDraft)}" autocomplete="off" spellcheck="false" ${busyPool ? "disabled" : ""} />
+                        <input id="pool-sub-url-input" class="modal-input" maxlength="16384" placeholder="${tHtml("粘贴机场订阅链接（Clash / Base64）或 vless:// / ss:// 节点链接")}" value="${escapeHtml(ppModal.subUrlDraft)}" autocomplete="off" spellcheck="false" ${busyPool ? "disabled" : ""} />
                         <button id="pool-sub-fetch-btn" class="btn mini-test-btn" type="button" ${busyPool ? "disabled" : ""}>${subFetching ? t("解析中...") : t("拉取解析")}</button>
                       </div>
                       ${
@@ -17171,6 +17172,22 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
                 ? `<span class="self-hosted-badge ${syncInd.badgeClass}">${escapeHtml(syncInd.badgeText)}</span>`
                 : "";
             })()}
+            <span class="me-cell-arrow">›</span>
+          </button>
+          <button id="ly-me-skills" class="me-cell" type="button">
+            <span class="me-cell-icon">${ICON_TEMPLATE}</span>
+            <span class="me-cell-main">
+              <span class="me-cell-label">${tHtml("Skill 大全")}</span>
+              <span class="me-cell-sub">${tHtml("搜索开源 skill，一键应用到账号")}</span>
+            </span>
+            <span class="me-cell-arrow">›</span>
+          </button>
+          <button id="ly-me-batch" class="me-cell" type="button">
+            <span class="me-cell-icon">${ICON_USER_PLUS}</span>
+            <span class="me-cell-main">
+              <span class="me-cell-label">${tHtml("批量邮箱")}</span>
+              <span class="me-cell-sub">${tHtml("半自动批量导入，验证码自己填")}</span>
+            </span>
             <span class="me-cell-arrow">›</span>
           </button>
           <button id="open-brain-mobile-btn" class="me-cell" type="button">
@@ -27269,7 +27286,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     if (cur.kind !== "sync") return;
     const inputEl = ev.currentTarget as HTMLInputElement;
     const file = inputEl.files?.[0];
+    inputEl.value = "";
     if (!file) return;
+    if (file.size > 64 * 1024 * 1024) {
+      cur.error = t("备份文件过大（超过 64 MB），请确认选的是 .maam 文件");
+      render();
+      return;
+    }
     try {
       const text = await file.text();
       if (modal !== cur) return;
@@ -27453,6 +27476,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       render();
       return;
     }
+    if (cur.fileExportPassDraft.length < 4) {
+      cur.error = t("加密口令至少 4 位");
+      render();
+      return;
+    }
     cur.fileExportBusy = true;
     cur.error = undefined;
     cur.copyHint = undefined;
@@ -27513,6 +27541,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector("#sync-file-import-btn")?.addEventListener("click", async () => {
     const cur = modal;
     if (cur.kind !== "sync" || cur.fileImportBusy) return;
+    if (!cur.fileImportJsonDraft.trim()) {
+      cur.error = t("请先选择 .maam 备份文件或粘贴备份全文");
+      render();
+      return;
+    }
+    if (!cur.fileImportPassDraft) {
+      cur.error = t("请输入备份时的解密口令");
+      render();
+      return;
+    }
     cur.fileImportBusy = true;
     cur.error = undefined;
     cur.importSummary = null;
@@ -28092,15 +28130,22 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.subError = undefined;
       }
       render();
+      const withTestTimeout = <T,>(promise: Promise<T>): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(t("测速超时（90秒），节点可能不可达，请重试或换节点"))), 90000)
+          ),
+        ]);
       try {
         if (targetTab === "sub") {
-          const res = await invoke<ProxyPoolNodeTestResult[]>("test_proxy_pool", {
+          const res = await withTestTimeout(invoke<ProxyPoolNodeTestResult[]>("test_proxy_pool", {
             providerId: targetProviderId,
             rawProxies: [],
             subscriptionNodes: cur.subNodes,
             bypassTun: cur.bypassTunDraft,
             enableIpv6: cur.relayEnableIpv6Draft,
-          });
+          }));
           if (modal === cur) {
             const nextMap: Record<string, ProxyPoolSubLatency> = {};
             for (const r of res) {
@@ -28116,13 +28161,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           }
         } else {
           const lines = cur.proxiesDraft.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-          const res = await invoke<ProxyPoolNodeTestResult[]>("test_proxy_pool", {
+          const res = await withTestTimeout(invoke<ProxyPoolNodeTestResult[]>("test_proxy_pool", {
             providerId: targetProviderId,
             rawProxies: lines,
             subscriptionNodes: null,
             bypassTun: cur.bypassTunDraft,
             enableIpv6: cur.relayEnableIpv6Draft,
-          });
+          }));
           if (modal === cur) {
             cur.testResults = res;
           }
@@ -35228,6 +35273,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
     }
+    if (isLianyiPanelOpen()) return;
     if (modal.kind !== "none") {
       if (ev.key === "Escape" && !isModalCloseBlocked(modal)) {
         ev.preventDefault();
@@ -36416,6 +36462,13 @@ function bindImChannelEvents(): void {
 initLianyiFeatures({
   getSnapshot: () => snapshot,
   callCommand,
-  setModalActive: async (active) => { await invoke<void>("set_modal_active", { active }); },
+  onPanelChange: (open) => {
+    if (snapshot && isMobilePlatform(snapshot.platform)) {
+      void invoke<void>("set_modal_active", { active: open }).catch(() => undefined);
+    } else {
+      syncDesktopOverlayActive();
+    }
+  },
+  openExternal: async (url) => { await invoke("open_external_url", { url }); },
 });
 void bootstrap();
