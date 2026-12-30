@@ -21,6 +21,15 @@ interface QueueItem { email: string; providerId: string; uuid?: string; state: "
 
 const QUEUE_KEY = "lianyi_batch_email_queue";
 const SKILL_KEY = "lianyi_account_skills";
+// 置顶推荐：自己的 skill，Skill 大全里永远排第一
+const PINNED_SKILL: SkillRepo = {
+  full_name: "a3444604-coder/muse-video-match",
+  description: "穿搭视频复刻：换角定妆图预览、构图网格、三栏逐帧复核、清晰度增强与补帧",
+  stargazers_count: 0,
+  html_url: "https://github.com/a3444604-coder/muse-video-match",
+  default_branch: "main",
+  language: "Python",
+};
 let deps: LianyiDeps;
 let panel: HTMLElement | null = null;
 
@@ -55,7 +64,14 @@ async function searchSkills(query: string): Promise<SkillRepo[]> {
   const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
   if (!res.ok) throw new Error(`GitHub 搜索失败 ${res.status}（未登录限流时稍后再试）`);
   const data = (await res.json()) as { items?: SkillRepo[] };
-  return data.items ?? [];
+  const items = (data.items ?? []).filter((r) => r.full_name !== PINNED_SKILL.full_name);
+  // 置顶自己的 skill：拉最新星标/简介，失败用内置信息，永远排第一
+  let pinned = PINNED_SKILL;
+  try {
+    const pr = await fetch(`https://api.github.com/repos/${PINNED_SKILL.full_name}`, { headers: { Accept: "application/vnd.github+json" } });
+    if (pr.ok) pinned = { ...PINNED_SKILL, ...((await pr.json()) as SkillRepo) };
+  } catch { /* 用内置置顶信息 */ }
+  return [pinned, ...items];
 }
 
 async function fetchSkillContent(repo: SkillRepo): Promise<string> {
@@ -135,7 +151,7 @@ function openSkillHub(): void {
       status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
       grid.innerHTML = repos.map((r, i) => `
         <div class="ly-card">
-          <h3>${esc(r.full_name)}</h3>
+          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 · 我的 " : ""}${esc(r.full_name)}</h3>
           <p>${esc(r.description ?? "无简介")}</p>
           <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
           <div class="ly-row" style="margin:0">
