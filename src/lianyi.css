@@ -196,3 +196,40 @@ body {
 .ly-cat.active { background: linear-gradient(135deg, #0d9488, #14b8a6); color: #fff; border-color: transparent;
   box-shadow: 0 8px 18px rgba(13,148,136,.35); }
 :root[data-theme="dark"] .ly-cat { background: rgba(255,255,255,.07); color: #5eead4; }
+
+/* —— 弹窗防遮挡 + 顶部统一绿色 —— */
+.ly-panel {
+  z-index: 2147483000 !important;
+  inset: 3vh 3vw !important;
+  background: #f7fbf9 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+:root[data-theme="dark"] .ly-panel { background: #14201c !important; }
+.ly-body { background: transparent; }
+.glass-topbar .lg-topbar-chip,
+.glass-topbar .lg-topbar-chip.thanks-chip {
+  color: #0f766e !important;
+  border-color: rgba(13,148,136,.4) !important;
+  background: linear-gradient(180deg, rgba(204,251,241,.92), rgba(240,253,250,.78)) !important;
+}
+.glass-topbar .lg-topbar-chip.active { color: #fff !important; }
+.glass-topbar .lg-topbar-chip svg,
+.glass-topbar .glass-icon-pill svg,
+.glass-topbar .glass-seg-btn svg,
+.glass-topbar .glass-cmd-pill svg { color: #0d9488 !important; stroke: currentColor; }
+.glass-topbar .glass-icon-pill,
+.glass-topbar .glass-cmd-pill,
+.glass-topbar .glass-seg-pill {
+  color: #0f766e !important;
+  border-color: rgba(13,148,136,.35) !important;
+  background: linear-gradient(180deg, rgba(204,251,241,.85), rgba(240,253,250,.7)) !important;
+}
+.glass-topbar .glass-seg-btn { color: #0f766e !important; }
+.glass-topbar .glass-seg-btn.active { color: #fff !important; background: linear-gradient(135deg, #0d9488, #14b8a6) !important; }
+.glass-topbar .glass-seg-btn.active svg { color: #fff !important; }
+:root[data-theme="dark"] .glass-topbar .lg-topbar-chip,
+:root[data-theme="dark"] .glass-topbar .glass-icon-pill,
+:root[data-theme="dark"] .glass-topbar .glass-cmd-pill,
+:root[data-theme="dark"] .glass-topbar .glass-seg-pill {
+  color: #5eead4 !important; background: rgba(20,184,166,.16) !important;
+}

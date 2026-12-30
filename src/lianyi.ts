@@ -6,6 +6,8 @@ import type { AccountRecord, GroupChatRecord, ManagerSnapshot, ProviderInfo } fr
 export interface LianyiDeps {
   getSnapshot: () => ManagerSnapshot | null;
   callCommand: (cmd: string, args?: Record<string, unknown>) => Promise<boolean>;
+  // 隐藏/恢复原生账号网页层：不隐藏的话它会盖住弹窗（白色遮挡）
+  setModalActive?: (active: boolean) => Promise<void>;
 }
 
 interface SkillRepo {
@@ -76,10 +78,16 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 }
 
-function closePanel(): void { panel?.remove(); panel = null; }
+function closePanel(): void {
+  if (!panel) return;
+  panel.remove(); panel = null;
+  void deps.setModalActive?.(false).catch(() => undefined);
+}
 
 function openPanel(title: string, sub: string): HTMLElement {
-  closePanel();
+  const wasOpen = Boolean(panel);
+  panel?.remove(); panel = null;
+  if (!wasOpen) void deps.setModalActive?.(true).catch(() => undefined);
   panel = document.createElement("div");
   panel.className = "ly-panel";
   panel.innerHTML = `<div class="ly-head"><div><h2>${esc(title)}</h2><div class="ly-sub">${esc(sub)}</div></div>
@@ -318,8 +326,10 @@ function openBatchEmail(): void {
     queue.forEach((i) => { if (i.state === "current") i.state = "pending"; });
     item.state = "current";
     saveQueue(queue); renderQueue();
-    status.textContent = `已打开 ${item.email} 的登录页，在页面里填邮箱和验证码，好了点“下一个”`;
+    status.textContent = `已打开 ${item.email} 的登录页，在页面里填邮箱和验证码，好了重新打开“批量邮箱”点“下一个”`;
     if (item.uuid) await deps.callCommand("switch_account", { providerId: item.providerId, uuid: item.uuid });
+    // 关面板恢复原生网页层，不然登录页被面板/遮挡层盖住填不了验证码
+    closePanel();
   };
 
   const advance = async (mark: "done" | "skipped"): Promise<void> => {

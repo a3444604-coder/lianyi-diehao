@@ -36413,5 +36413,9 @@ function bindImChannelEvents(): void {
     return false;
   };
 
-initLianyiFeatures({ getSnapshot: () => snapshot, callCommand });
+initLianyiFeatures({
+  getSnapshot: () => snapshot,
+  callCommand,
+  setModalActive: async (active) => { await invoke<void>("set_modal_active", { active }); },
+});
 void bootstrap();
