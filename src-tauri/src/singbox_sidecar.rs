@@ -50,15 +50,60 @@ fn decode_base64_flexible(raw: &str) -> Option<String> {
 }
 
 
-fn normalize_ss_method(raw: &str) -> String { raw.trim().to_ascii_lowercase() }
+fn normalize_ss_method(raw: &str) -> String {
+  let m = raw.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+  match m.as_str() {
+    "2022-blake3-aes128-gcm" => "2022-blake3-aes-128-gcm".to_string(),
+    "2022-blake3-aes256-gcm" => "2022-blake3-aes-256-gcm".to_string(),
+    "2022-blake3-chacha20poly1305" | "2022-blake3-chacha20-ietf-poly1305" => {
+      "2022-blake3-chacha20-poly1305".to_string()
+    }
+    _ => m,
+  }
+}
 fn normalize_ss_password(method: &str, raw: &str) -> String {
-  let pw = percent_decode(raw.trim());
+  // Panels percent-encode SS2022 keys (SIP002 plain userinfo) and may emit
+  // base64url without padding; sing-box wants canonical padded base64.
+  let pw = percent_decode(raw.trim().trim_matches(['"', '\'']));
   if !method.starts_with("2022-") { return pw; }
   pw.split(':').map(|part| {
-    let mut v = part.trim().replace('-', "+").replace('_', "/");
+    let cleaned: String = part.trim().chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let mut v = cleaned.trim_end_matches('=').replace('-', "+").replace('_', "/");
     while v.len() % 4 != 0 { v.push('='); }
     v
   }).collect::<Vec<_>>().join(":")
+}
+fn parse_shadowtls_opts_str(raw_opts: &str, server: &str, port: u16) -> Value {
+  let mut host = String::new();
+  let mut pw: Option<String> = None;
+  let mut version = 3u16;
+  let mut alpn: Vec<String> = Vec::new();
+  for kv in raw_opts.split(';') {
+    if let Some((kk, vv)) = kv.split_once('=') {
+      match kk.trim().to_ascii_lowercase().as_str() {
+        "host" | "sni" | "server_name" | "server-name" => host = percent_decode(vv.trim()),
+        "password" => pw = Some(percent_decode(vv.trim())),
+        "version" => version = vv.trim().parse().unwrap_or(3),
+        "alpn" => {
+          alpn = percent_decode(vv.trim()).split(',')
+            .map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect()
+        }
+        _ => {}
+      }
+    }
+  }
+  let mut st = serde_json::Map::new();
+  st.insert("type".to_string(), json!("shadowtls"));
+  st.insert("server".to_string(), json!(server));
+  st.insert("server_port".to_string(), json!(port));
+  st.insert("version".to_string(), json!(version));
+  if let Some(pw) = pw { st.insert("password".to_string(), json!(pw)); }
+  let mut tls = serde_json::Map::new();
+  tls.insert("enabled".to_string(), json!(true));
+  tls.insert("server_name".to_string(), json!(host));
+  if !alpn.is_empty() { tls.insert("alpn".to_string(), json!(alpn)); }
+  st.insert("tls".to_string(), Value::Object(tls));
+  Value::Object(st)
 }
 
 fn percent_decode(raw: &str) -> String {
@@ -297,6 +342,33 @@ pub(crate) fn sanitize_singbox_outbound(ob: &mut serde_json::Map<String, Value>)
       if let Some(sec) = ob.get("security").and_then(|v| v.as_str()) {
         let norm = normalize_vmess_security(sec);
         ob.insert("security".to_string(), json!(norm));
+      }
+    }
+    "shadowsocks" => {
+      // Normalize at config-build time too: nodes imported by older builds
+      // may hold percent-encoded / base64url / unpadded SS2022 keys, and
+      // re-testing them without re-importing must still work.
+      if let Some(method_raw) = ob.get("method").and_then(|v| v.as_str()).map(ToString::to_string) {
+        let method = normalize_ss_method(&method_raw);
+        if let Some(pw_raw) = ob.get("password").and_then(|v| v.as_str()).map(ToString::to_string) {
+          let pw = normalize_ss_password(&method, &pw_raw);
+          ob.insert("password".to_string(), json!(pw));
+        }
+        ob.insert("method".to_string(), json!(method));
+      }
+      // A stored/JSON node may carry shadow-tls as a plugin field, which
+      // sing-box rejects; expand it into a detour outbound instead.
+      let plugin = ob.get("plugin").and_then(|v| v.as_str()).unwrap_or("").to_ascii_lowercase();
+      if plugin == "shadow-tls" && !ob.contains_key("_shadowtls") {
+        let server = ob.get("server").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let port = ob.get("server_port").and_then(val_as_u16).unwrap_or(0);
+        let opts = ob.get("plugin_opts").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if port > 0 {
+          let st = parse_shadowtls_opts_str(&opts, &server, port);
+          ob.insert("_shadowtls".to_string(), st);
+        }
+        ob.remove("plugin");
+        ob.remove("plugin_opts");
       }
     }
     "anytls" => {
@@ -600,7 +672,9 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
 
   match raw_type.as_str() {
     "ss" | "shadowsocks" => {
-      let method = normalize_ss_method(&obj.get("cipher").and_then(val_as_str)?);
+      let method = normalize_ss_method(
+        &obj.get("cipher").or_else(|| obj.get("method")).and_then(val_as_str)?,
+      );
       let password = normalize_ss_password(&method, &obj.get("password").and_then(val_as_str)?);
       let mut out = serde_json::Map::new();
       out.insert("type".to_string(), json!("shadowsocks"));
@@ -609,17 +683,35 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
       out.insert("method".to_string(), json!(method));
       out.insert("password".to_string(), json!(password));
       if obj.get("plugin").and_then(val_as_str).map(|v| v.to_ascii_lowercase()).as_deref() == Some("shadow-tls") {
-        if let Some(opts) = obj.get("plugin-opts").or_else(|| obj.get("plugin_opts")).and_then(|v| v.as_object()) {
-          let host = opts.get("host").and_then(val_as_str).unwrap_or_default();
-          let version = opts.get("version").and_then(val_as_u16).unwrap_or(3);
-          let mut st = serde_json::Map::new();
-          st.insert("type".to_string(), json!("shadowtls"));
-          st.insert("server".to_string(), json!(server));
-          st.insert("server_port".to_string(), json!(port));
-          st.insert("version".to_string(), json!(version));
-          if let Some(pw) = opts.get("password").and_then(val_as_str) { st.insert("password".to_string(), json!(pw)); }
-          st.insert("tls".to_string(), json!({"enabled": true, "server_name": host}));
-          out.insert("_shadowtls".to_string(), Value::Object(st));
+        match obj.get("plugin-opts").or_else(|| obj.get("plugin_opts")) {
+          Some(Value::Object(opts)) => {
+            let host = opts.get("host").or_else(|| opts.get("sni")).and_then(val_as_str).unwrap_or_default();
+            let version = opts.get("version").and_then(val_as_u16).unwrap_or(3);
+            let mut st = serde_json::Map::new();
+            st.insert("type".to_string(), json!("shadowtls"));
+            st.insert("server".to_string(), json!(server));
+            st.insert("server_port".to_string(), json!(port));
+            st.insert("version".to_string(), json!(version));
+            if let Some(pw) = opts.get("password").and_then(val_as_str) { st.insert("password".to_string(), json!(pw)); }
+            let mut tls = serde_json::Map::new();
+            tls.insert("enabled".to_string(), json!(true));
+            tls.insert("server_name".to_string(), json!(host));
+            let st_alpn: Vec<String> = match opts.get("alpn") {
+              Some(Value::Array(arr)) => arr.iter().filter_map(val_as_str).collect(),
+              Some(v) => val_as_str(v).map(|a| a.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default(),
+              None => Vec::new(),
+            };
+            if !st_alpn.is_empty() { tls.insert("alpn".to_string(), json!(st_alpn)); }
+            st.insert("tls".to_string(), Value::Object(tls));
+            out.insert("_shadowtls".to_string(), Value::Object(st));
+          }
+          Some(v) => {
+            if let Some(opts_str) = val_as_str(v) {
+              let st = parse_shadowtls_opts_str(&opts_str, &server, port);
+              out.insert("_shadowtls".to_string(), st);
+            }
+          }
+          None => {}
         }
       } else if let Some(plugin_name) = obj
         .get("plugin")
@@ -632,6 +724,41 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
           }
         }
         out.insert("plugin".to_string(), json!(plugin_name));
+      }
+      // Mihomo smux / udp-over-tcp must carry over: dropping them makes
+      // SS2022 nodes that expect mux fail every handshake.
+      if let Some(smux) = obj.get("smux").and_then(|v| v.as_object()) {
+        if smux.get("enabled").and_then(val_as_bool).unwrap_or(false) {
+          let mut mux = serde_json::Map::new();
+          mux.insert("enabled".to_string(), json!(true));
+          if let Some(proto) = smux.get("protocol").and_then(val_as_str) {
+            mux.insert("protocol".to_string(), json!(proto.to_ascii_lowercase()));
+          }
+          for (from, to) in [("max-connections", "max_connections"), ("min-streams", "min_streams"), ("max-streams", "max_streams")] {
+            if let Some(n) = smux.get(from).and_then(|v| v.as_u64()).filter(|n| *n > 0) {
+              mux.insert(to.to_string(), json!(n));
+            }
+          }
+          if smux.get("padding").and_then(val_as_bool).unwrap_or(false) {
+            mux.insert("padding".to_string(), json!(true));
+          }
+          out.insert("multiplex".to_string(), Value::Object(mux));
+        }
+      }
+      let uot = obj.get("udp-over-tcp").or_else(|| obj.get("udp_over_tcp"));
+      if let Some(uot_val) = uot {
+        let (enabled, version) = match uot_val {
+          Value::Bool(b) => (*b, 2u16),
+          Value::Object(m) => (
+            m.get("enabled").and_then(val_as_bool).unwrap_or(true),
+            m.get("version").and_then(val_as_u16).unwrap_or(2),
+          ),
+          _ => (val_as_bool(uot_val).unwrap_or(false), 2u16),
+        };
+        if enabled {
+          let version = obj.get("udp-over-tcp-version").and_then(val_as_u16).unwrap_or(version);
+          out.insert("udp_over_tcp".to_string(), json!({"enabled": true, "version": version}));
+        }
       }
       Some(make_node("ss", name, server, port, Value::Object(out)))
     }
@@ -996,16 +1123,8 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
             let decoded = percent_decode(v);
             let (raw_name, raw_opts) = decoded.split_once(';').unwrap_or((decoded.as_str(), ""));
             if raw_name.eq_ignore_ascii_case("shadow-tls") {
-              let mut host = String::new(); let mut pw: Option<String> = None; let mut version = 3u16;
-              for kv in raw_opts.split(';') { if let Some((kk, vv)) = kv.split_once('=') { match kk.trim() { "host" => host = percent_decode(vv), "password" => pw = Some(percent_decode(vv)), "version" => version = vv.parse().unwrap_or(3), _ => {} } } }
-              let mut st = serde_json::Map::new();
-              st.insert("type".to_string(), json!("shadowtls"));
-              st.insert("server".to_string(), json!(clean_server));
-              st.insert("server_port".to_string(), json!(port));
-              st.insert("version".to_string(), json!(version));
-              if let Some(pw) = pw { st.insert("password".to_string(), json!(pw)); }
-              st.insert("tls".to_string(), json!({"enabled": true, "server_name": host}));
-              out.insert("_shadowtls".to_string(), Value::Object(st));
+              let st = parse_shadowtls_opts_str(raw_opts, &clean_server, port);
+              out.insert("_shadowtls".to_string(), st);
             } else if let Some(plugin_name) = normalize_ss_plugin_name(raw_name) {
               out.insert("plugin".to_string(), json!(plugin_name));
               let opts_trim = raw_opts.trim();
@@ -1555,21 +1674,36 @@ pub async fn fetch_subscription_nodes(
   let url = trimmed.to_string();
   // Race every strategy in parallel instead of trying UAs sequentially:
   // sequential 5s attempts summed past the frontend timeout on iOS, where
-  // there is no curl fallback. First success wins; overall cap 30s.
-  let (tx, mut rx) = tokio::sync::mpsc::channel::<Result<Vec<SubscriptionNode>, String>>(16);
-  let spawn_attempt = |fut: std::pin::Pin<
+  // there is no curl fallback. Overall cap 30s. Format priority matters:
+  // Clash YAML carries full SS2022/plugin/smux fields, while the
+  // Shadowrocket base64 form may strip them, so a lower-priority success
+  // waits a short grace period for a better format instead of winning
+  // the race and producing nodes that all fail speed tests.
+  let (tx, mut rx) =
+    tokio::sync::mpsc::channel::<(u8, Result<Vec<SubscriptionNode>, String>)>(16);
+  let spawn_attempt = |priority: u8,
+                       fut: std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<Vec<SubscriptionNode>, String>> + Send>,
   >| {
     let tx = tx.clone();
     tokio::spawn(async move {
-      let _ = tx.send(fut.await).await;
+      let _ = tx.send((priority, fut.await)).await;
     });
+  };
+  let ua_priority = |ua: &str| -> u8 {
+    if ua.starts_with("clash") {
+      0
+    } else if ua.starts_with("sing-box") {
+      1
+    } else {
+      2
+    }
   };
   #[cfg(mobile)]
   {
     if url.starts_with("https://") {
       for ua in ["clash.meta/1.19.15", "Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0"] {
-        spawn_attempt(Box::pin(fetch_via_native(app.clone(), url.clone(), ua)));
+        spawn_attempt(ua_priority(ua), Box::pin(fetch_via_native(app.clone(), url.clone(), ua)));
       }
     }
   }
@@ -1583,14 +1717,14 @@ pub async fn fetch_subscription_nodes(
     ("clash.meta/1.19.15", true, true),
   ] {
     let url = url.clone();
-    spawn_attempt(Box::pin(async move {
+    spawn_attempt(ua_priority(ua), Box::pin(async move {
       fetch_via_reqwest(&url, insecure, no_proxy, ua).await
     }));
   }
   #[cfg(desktop)]
   for ua in ["clash.meta/1.19.15", "Shadowrocket/2650 CFNetwork/3826.500.131 Darwin/24.5.0"] {
     let url = url.clone();
-    spawn_attempt(Box::pin(async move {
+    spawn_attempt(ua_priority(ua), Box::pin(async move {
       fetch_via_system_curl(&url, ua).await
     }));
   }
@@ -1598,15 +1732,36 @@ pub async fn fetch_subscription_nodes(
   let deadline = tokio::time::sleep(Duration::from_secs(30));
   tokio::pin!(deadline);
   let mut errors: Vec<String> = Vec::new();
+  let mut best: Option<(u8, Vec<SubscriptionNode>)> = None;
+  let mut grace_deadline: Option<std::pin::Pin<Box<tokio::time::Sleep>>> = None;
   loop {
     tokio::select! {
       _ = &mut deadline => break,
+      _ = async {
+        match grace_deadline.as_mut() {
+          Some(g) => g.await,
+          None => std::future::pending::<()>().await,
+        }
+      } => break,
       item = rx.recv() => match item {
-        Some(Ok(nodes)) => return Ok(nodes),
-        Some(Err(err)) => errors.push(err),
+        Some((priority, Ok(nodes))) => {
+          if priority == 0 {
+            return Ok(nodes);
+          }
+          if best.as_ref().map(|(p, _)| priority < *p).unwrap_or(true) {
+            best = Some((priority, nodes));
+          }
+          if grace_deadline.is_none() {
+            grace_deadline = Some(Box::pin(tokio::time::sleep(Duration::from_millis(2500))));
+          }
+        }
+        Some((_, Err(err))) => errors.push(err),
         None => break,
       },
     }
+  }
+  if let Some((_, nodes)) = best {
+    return Ok(nodes);
   }
   // Surface the most informative error instead of a generic timeout.
   let best = errors
@@ -4244,6 +4399,46 @@ default            192.168.1.1        UGScIg                en0
     let yaml = "proxies:\n  - name: HK2022\n    type: ss\n    server: hk.example.com\n    port: 8388\n    cipher: 2022-blake3-aes-128-gcm\n    password: AAECAwQFBgcICQoLDA0ODw\n";
     let nodes = parse_subscription_content(yaml).unwrap();
     assert_eq!(nodes[0].outbound["password"], json!("AAECAwQFBgcICQoLDA0ODw=="));
+  }
+
+  #[test]
+  fn parse_ss2022_eih_and_clash_smux_shadowtls_string_opts() {
+    // EIH server:user keys, percent-encoded colon separator (SIP002).
+    let uri = "ss://2022-blake3-aes-128-gcm:AAECAwQFBgcICQoLDA0ODw%3D%3D%3AEBESExQVFhcYGRobHB0eHw%3D%3D@hk.example.com:8388#HK";
+    let nodes = parse_subscription_content(uri).unwrap();
+    assert_eq!(
+      nodes[0].outbound["password"],
+      json!("AAECAwQFBgcICQoLDA0ODw==:EBESExQVFhcYGRobHB0eHw==")
+    );
+    // Clash YAML: EIH password, smux, udp-over-tcp, shadow-tls string opts.
+    let yaml = "proxies:\n  - name: HK\n    type: ss\n    server: hk.example.com\n    port: 8388\n    cipher: 2022-blake3-aes-128-gcm\n    password: \"AAECAwQFBgcICQoLDA0ODw:EBESExQVFhcYGRobHB0eHw\"\n    udp: true\n    udp-over-tcp: true\n    smux:\n      enabled: true\n      protocol: smux\n      max-connections: 4\n    plugin: shadow-tls\n    plugin-opts: \"host=www.example.com;password=stpw;version=3;alpn=h2\"\n";
+    let nodes = parse_subscription_content(yaml).unwrap();
+    let ob = &nodes[0].outbound;
+    assert_eq!(ob["password"], json!("AAECAwQFBgcICQoLDA0ODw==:EBESExQVFhcYGRobHB0eHw=="));
+    assert_eq!(ob["multiplex"]["enabled"], json!(true));
+    assert_eq!(ob["multiplex"]["max_connections"], json!(4));
+    assert_eq!(ob["udp_over_tcp"]["enabled"], json!(true));
+    assert_eq!(ob["_shadowtls"]["tls"]["server_name"], json!("www.example.com"));
+    assert_eq!(ob["_shadowtls"]["tls"]["alpn"], json!(["h2"]));
+  }
+
+  #[test]
+  fn sanitize_fixes_stored_ss2022_node_without_reimport() {
+    let mut ob = serde_json::json!({
+      "type": "shadowsocks",
+      "server": "hk.example.com",
+      "server_port": 8388,
+      "method": "2022-BLAKE3-AES-128-GCM",
+      "password": "AAECAwQFBgcICQoLDA0ODw%3D%3D",
+      "plugin": "shadow-tls",
+      "plugin_opts": "host=www.example.com;password=stpw;version=3"
+    });
+    let map = ob.as_object_mut().unwrap();
+    sanitize_singbox_outbound(map);
+    assert_eq!(map["method"], json!("2022-blake3-aes-128-gcm"));
+    assert_eq!(map["password"], json!("AAECAwQFBgcICQoLDA0ODw=="));
+    assert!(map.get("plugin").is_none());
+    assert_eq!(map["_shadowtls"]["type"], json!("shadowtls"));
   }
 
   #[test]
