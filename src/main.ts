@@ -4143,10 +4143,13 @@ function buildDesktopExtensionContext(state: ManagerSnapshot): DesktopExtensionC
   };
 }
 
-function syncDesktopOverlayActive(): void {
+function syncDesktopOverlayActive(force = false): void {
   if (!snapshot || isMobilePlatform(snapshot.platform)) return;
   const shouldHide = computeDesktopOverlayShouldHide();
-  if (lastSyncedDesktopOverlayActive === shouldHide) return;
+  // force：面板开/关时强制下发，不信去重缓存。缓存与原生层真实状态
+  // 一旦漂移（invoke 失败、setModal 旁路等），不强制就会永远不隐藏、
+  // 原生网页层盖住 Skill/批量邮箱弹窗。
+  if (!force && lastSyncedDesktopOverlayActive === shouldHide) return;
   lastSyncedDesktopOverlayActive = shouldHide;
   desktopOverlaySyncSeq += 1;
   const seq = desktopOverlaySyncSeq;
@@ -36465,8 +36468,17 @@ initLianyiFeatures({
   onPanelChange: (open) => {
     if (snapshot && isMobilePlatform(snapshot.platform)) {
       void invoke<void>("set_modal_active", { active: open }).catch(() => undefined);
+    } else if (open) {
+      // 打开面板：不经去重缓存，直接命令原生层隐藏网页层，
+      // 保证 Skill/批量邮箱弹窗不被账号网页盖住。
+      desktopOverlaySyncSeq += 1;
+      lastSyncedDesktopOverlayActive = true;
+      if (snapshot) snapshot = { ...snapshot, modalActive: true };
+      void invoke<void>("set_modal_active", { active: true }).catch(() => {
+        lastSyncedDesktopOverlayActive = false;
+      });
     } else {
-      syncDesktopOverlayActive();
+      syncDesktopOverlayActive(true);
     }
   },
   openExternal: async (url) => { await invoke("open_external_url", { url }); },

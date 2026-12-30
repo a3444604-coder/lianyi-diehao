@@ -89,15 +89,17 @@ function closePanel(): void {
 }
 
 function openPanel(title: string, sub: string): HTMLElement {
-  const wasOpen = Boolean(panel);
   panel?.remove(); panel = null;
-  if (!wasOpen) deps.onPanelChange?.(true);
   panel = document.createElement("div");
   panel.className = "ly-panel";
   panel.innerHTML = `<div class="ly-head"><div><h2>${esc(title)}</h2><div class="ly-sub">${esc(sub)}</div></div>
     <button class="ly-close" type="button">×</button></div><div class="ly-body"></div>`;
   panel.querySelector(".ly-close")?.addEventListener("click", closePanel);
   document.body.appendChild(panel);
+  // 必须先把 panel 建好挂上，再通知主界面：主界面靠 isLianyiPanelOpen()
+  // 判断是否隐藏原生网页层，先通知时 panel 还是 null，会误判没打开、
+  // 原生网页层不隐藏并盖住弹窗。每次打开都通知，顺带自愈状态漂移。
+  deps.onPanelChange?.(true);
   return panel.querySelector(".ly-body") as HTMLElement;
 }
 

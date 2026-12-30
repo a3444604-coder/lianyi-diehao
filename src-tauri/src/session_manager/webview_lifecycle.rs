@@ -130,9 +130,8 @@ impl SessionManager {
     active: bool,
   ) -> Result<(), String> {
     let mut locked = self.inner.lock().await;
-    if locked.modal_active == active {
-      return Ok(());
-    }
+    // 不做同值短路：前端强制同步时即使状态没变也要重新排版隐藏，
+    // 否则原生网页层可能停留在可见状态盖住弹窗（Skill 大全等）。
     locked.modal_active = active;
     #[cfg(desktop)]
     Self::apply_desktop_layout_locked(app, &locked);

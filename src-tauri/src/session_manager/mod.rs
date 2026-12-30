@@ -4311,22 +4311,27 @@ impl SessionManager {
       }
     });
 
+    // 弹窗（modal_active）时所有原生网页层都必须让位：主账号页、分屏
+    // extra、群聊后台页、加载中页一个都不能盖在弹窗上面。
     let stage_loading_behind = cfg!(target_os = "macos")
+      && !locked.modal_active
       && active_committed_label.is_none()
       && active_loading_label.is_some()
       && right_phys > 1
       && wv_height_phys > 1;
     let group_work_behind = cfg!(target_os = "macos")
+      && !locked.modal_active
       && active_committed_label.is_none()
       && right_phys > 1
       && wv_height_phys > 1;
     let group_work_offscreen_win = cfg!(windows)
+      && !locked.modal_active
       && right_phys > 1
       && wv_height_phys > 1;
 
     let base_zoom = (normalize_ui_zoom_percent(locked.store.settings.ui_zoom_percent) as f64) / 100.0;
     let mut extra_rects: HashMap<AccountKey, (i32, i32, u32, u32, Option<f64>)> = HashMap::new();
-    if !locked.desktop_extra_blocked {
+    if !locked.desktop_extra_blocked && !locked.modal_active {
       for (key, lx, ly, lw, lh, extra_zoom) in &locked.desktop_extra_webviews {
         if !lw.is_finite() || !lh.is_finite() || !lx.is_finite() || !ly.is_finite() {
           continue;
