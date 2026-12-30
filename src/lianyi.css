@@ -258,3 +258,12 @@ body {
 .ly-target-label { font-size:17px; font-weight:900; color:#0f766e; }
 .ly-target-select { font-size:16px; font-weight:800; padding:10px 14px; border-radius:12px; border:2px solid #0d9488; background:#fff; color:#0f766e; min-width:240px; cursor:pointer; }
 .ly-target-lock { font-weight:800; color:#0d9488; }
+/* iOS 安全区：标题栏避开刘海/灵动岛，关闭键常显可点 */
+.ly-head { padding-top: calc(18px + env(safe-area-inset-top, 0px)) !important; position: relative; }
+.ly-close { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 16px; width: 44px; height: 44px; border-radius: 50%; font-size: 26px; line-height: 1; background: rgba(13,148,136,.14); color: #0f766e; border: 1px solid rgba(13,148,136,.4); z-index: 5; cursor: pointer; }
+.ly-body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 640px) {
+  .ly-head { padding-left: 16px; padding-right: 72px; }
+  .ly-target-select { min-width: 0; flex: 1 1 160px; }
+  .ly-grid { grid-template-columns: 1fr !important; }
+}
