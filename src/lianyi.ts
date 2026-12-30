@@ -240,7 +240,7 @@ async function translateToZh(text: string): Promise<string> {
 
 async function ghSearch(q: string, perPage = 24): Promise<SkillRepo[]> {
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${perPage}`;
-  const res = await fetchTimeout(url, 15000, { headers: { Accept: "application/vnd.github+json" } });
+  const res = await fetchTimeout(url, 8000, { headers: { Accept: "application/vnd.github+json" } });
   if (!res.ok) throw new Error(`GitHub 搜索失败 ${res.status}（未登录限流时稍后再试）`);
   const data = (await res.json()) as { items?: SkillRepo[] };
   return data.items ?? [];
@@ -280,8 +280,8 @@ async function hasSkillFile(repo: SkillRepo): Promise<boolean | null> {
 async function filterRealSkills(items: SkillRepo[]): Promise<SkillRepo[]> {
   const keepNames = new Set([PINNED_SKILL.full_name, ...CURATED_SKILLS.map((c) => c.full_name)]);
   const out: SkillRepo[] = [];
-  for (let i = 0; i < items.length; i += 10) {
-    const batch = items.slice(i, i + 10);
+  for (let i = 0; i < items.length; i += 30) {
+    const batch = items.slice(i, i + 30);
     const checks = await Promise.all(batch.map(async (r) => {
       if (keepNames.has(r.full_name) || r.cn_desc) return true;
       const ok = await hasSkillFile(r);
@@ -296,6 +296,16 @@ async function filterRealSkills(items: SkillRepo[]): Promise<SkillRepo[]> {
 
 async function searchSkills(query: string): Promise<SkillRepo[]> {
   const raw = query.trim();
+  const cacheKey = `lianyi_skill_search:${raw}`;
+  try {
+    const hit = JSON.parse(localStorage.getItem(cacheKey) || "null") as { at: number; items: SkillRepo[] } | null;
+    if (hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.items.length) return hit.items;
+  } catch { /* 忽略 */ }
+  const result = await searchSkillsFresh(raw);
+  try { localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), items: result })); } catch { /* 忽略 */ }
+  return result;
+}
+async function searchSkillsFresh(raw: string): Promise<SkillRepo[]> {
   let items: SkillRepo[] = [];
   if (!raw) {
     // 默认推荐：多路热门合并，保证打开就有满满内容，不只置顶一条
@@ -330,14 +340,7 @@ async function searchSkills(query: string): Promise<SkillRepo[]> {
     }
   }
   items = items.filter((r) => r.full_name !== PINNED_SKILL.full_name);
-  let pinned = PINNED_SKILL;
-  try {
-    const pr = await fetchTimeout(`https://api.github.com/repos/${PINNED_SKILL.full_name}`, 8000, { headers: { Accept: "application/vnd.github+json" } });
-    if (pr.ok) {
-      const live = (await pr.json()) as SkillRepo;
-      pinned = { ...PINNED_SKILL, stargazers_count: live.stargazers_count, default_branch: live.default_branch || PINNED_SKILL.default_branch, language: live.language };
-    }
-  } catch { /* 用内置置顶信息 */ }
+  const pinned = PINNED_SKILL;
   return [pinned, ...items];
 }
 
@@ -422,11 +425,15 @@ function openSkillHub(): void {
   const body = openPanel("Skill 大全", "搜索 GitHub 开源 skill，一键应用到账号");
   const accs = accounts();
   body.innerHTML = `
-    <div class="ly-row">
-      <input class="ly-input" id="ly-skill-q" placeholder="中文搜就行，如：视频 / 文案 / 股票 / 抖音，留空看推荐" />
-      <select class="ly-select" id="ly-skill-account">
+    <div class="ly-target-row">
+      <span class="ly-target-label">🎯 应用到账号</span>
+      <select class="ly-select ly-target-select" id="ly-skill-account">
         ${accs.length ? accs.map((a) => `<option value="${esc(a.providerId)}:${esc(a.uuid)}">${esc(accountLabel(a))}</option>`).join("") : `<option value="">（还没有账号）</option>`}
       </select>
+      <span class="ly-target-lock" id="ly-skill-lock"></span>
+    </div>
+    <div class="ly-row">
+      <input class="ly-input" id="ly-skill-q" placeholder="中文搜就行，如：视频 / 文案 / 股票 / 抖音，留空看推荐" />
       <button class="ly-btn" id="ly-skill-search" type="button">搜索</button>
     </div>
     <div class="ly-row ly-cats" id="ly-skill-cats">${SKILL_CATEGORIES.map((c, i) => `<button class="ly-cat ${i === 0 ? "active" : ""}" data-cat="${i}" type="button">${esc(c.label)}</button>`).join("")}</div>
@@ -434,63 +441,81 @@ function openSkillHub(): void {
     <div class="ly-grid" id="ly-skill-grid"></div>`;
   const status = body.querySelector("#ly-skill-status") as HTMLElement;
   const grid = body.querySelector("#ly-skill-grid") as HTMLElement;
+  const accSel = body.querySelector("#ly-skill-account") as HTMLSelectElement;
+  const lockEl = body.querySelector("#ly-skill-lock") as HTMLElement;
+  const savedAcc = localStorage.getItem("lianyi_skill_target_account");
+  if (savedAcc && [...accSel.options].some((o) => o.value === savedAcc)) accSel.value = savedAcc;
+  const syncLock = (): void => {
+    const name = accSel.selectedOptions[0]?.textContent ?? "";
+    lockEl.textContent = name ? `🔒 已锁定：${name}，点应用就发到这个账号` : "";
+    try { localStorage.setItem("lianyi_skill_target_account", accSel.value); } catch { /* 忽略 */ }
+    grid.querySelectorAll<HTMLButtonElement>("[data-apply]").forEach((b) => {
+      if (!b.disabled) b.textContent = `应用到 ${name.split("（")[0]}`;
+    });
+  };
+  accSel.addEventListener("change", syncLock);
+  syncLock();
+  const renderRepos = (repos: SkillRepo[]): void => {
+    status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
+    syncLock();
+    grid.innerHTML = repos.map((r, i) => `
+      <div class="ly-card">
+        <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
+        ${r.cn_name ? `<div class="ly-meta">${esc(r.full_name)}${r.cn_cat ? ` · ${esc(r.cn_cat)}` : ""}</div>` : ""}
+        <p data-desc="${i}">${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
+        ${r.full_name === PINNED_SKILL.full_name ? `<div class="ly-author">作者自研</div>` : ""}
+        <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
+        <div class="ly-row" style="margin:0">
+          <button class="ly-btn" data-apply="${i}" type="button">一键应用到账号</button>
+          <button class="ly-btn ghost" data-open="${esc(r.html_url)}" type="button">GitHub</button>
+          ${!r.cn_desc && r.description ? `<button class="ly-btn ghost" data-translate="${i}" type="button">翻译</button>` : ""}
+        </div>
+      </div>`).join("");
+    grid.querySelectorAll<HTMLButtonElement>("[data-apply]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try {
+          const repo = repos[Number(btn.dataset.apply)];
+          const key = (body.querySelector("#ly-skill-account") as HTMLSelectElement).value;
+          await applySkill(repo, key, status);
+        } finally { btn.disabled = false; }
+      });
+    });
+    grid.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.dataset.open ?? "";
+        if (deps.openExternal) void deps.openExternal(url).catch(() => window.open(url, "_blank"));
+        else window.open(url, "_blank");
+      });
+    });
+    grid.querySelectorAll<HTMLButtonElement>("[data-translate]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const i = Number(btn.dataset.translate);
+        const repo = repos[i];
+        if (!repo?.description) return;
+        btn.disabled = true; btn.textContent = "翻译中…";
+        const zh = await translateToZh(repo.description);
+        const el = grid.querySelector(`[data-desc="${i}"]`);
+        if (el && zh && zh !== repo.description) { el.textContent = zh; btn.textContent = "已翻译"; }
+        else { btn.disabled = false; btn.textContent = "翻译失败重试"; }
+      });
+    });
+  };
   let searchSeq = 0;
   const run = async (override?: string): Promise<void> => {
     const mySeq = ++searchSeq;
     const q = override ?? (body.querySelector("#ly-skill-q") as HTMLInputElement).value;
-    status.textContent = "搜索中…";
-    grid.innerHTML = "";
+    // 先秒出内置推荐，不等网络；热门回来再替换
+    if (!grid.innerHTML) renderRepos([PINNED_SKILL, ...CURATED_SKILLS]);
+    status.textContent = "加载热门中…（下面可直接用）";
     try {
       const repos = await searchSkills(q);
       if (mySeq !== searchSeq || !panel) return;
-      status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
-      grid.innerHTML = repos.map((r, i) => `
-        <div class="ly-card">
-          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
-          ${r.cn_name ? `<div class="ly-meta">${esc(r.full_name)}${r.cn_cat ? ` · ${esc(r.cn_cat)}` : ""}</div>` : ""}
-          <p data-desc="${i}">${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
-          ${r.full_name === PINNED_SKILL.full_name ? `<div class="ly-author">作者自研</div>` : ""}
-          <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
-          <div class="ly-row" style="margin:0">
-            <button class="ly-btn" data-apply="${i}" type="button">一键应用到账号</button>
-            <button class="ly-btn ghost" data-open="${esc(r.html_url)}" type="button">GitHub</button>
-            ${!r.cn_desc && r.description ? `<button class="ly-btn ghost" data-translate="${i}" type="button">翻译</button>` : ""}
-          </div>
-        </div>`).join("");
-      grid.querySelectorAll<HTMLButtonElement>("[data-apply]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          if (btn.disabled) return;
-          btn.disabled = true;
-          try {
-            const repo = repos[Number(btn.dataset.apply)];
-            const key = (body.querySelector("#ly-skill-account") as HTMLSelectElement).value;
-            await applySkill(repo, key, status);
-          } finally { btn.disabled = false; }
-        });
-      });
-      grid.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const url = btn.dataset.open ?? "";
-          if (deps.openExternal) void deps.openExternal(url).catch(() => window.open(url, "_blank"));
-          else window.open(url, "_blank");
-        });
-      });
-      grid.querySelectorAll<HTMLButtonElement>("[data-translate]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const i = Number(btn.dataset.translate);
-          const repo = repos[i];
-          if (!repo?.description) return;
-          btn.disabled = true; btn.textContent = "翻译中…";
-          const zh = await translateToZh(repo.description);
-          const el = grid.querySelector(`[data-desc="${i}"]`);
-          if (el && zh && zh !== repo.description) { el.textContent = zh; btn.textContent = "已翻译"; }
-          else { btn.disabled = false; btn.textContent = "翻译失败重试"; }
-        });
-      });
+      renderRepos(repos);
     } catch (err) {
       if (mySeq !== searchSeq || !panel) return;
-      status.textContent = `搜索失败：${err instanceof Error ? err.message : String(err)}`;
-      grid.innerHTML = "";
+      status.textContent = `热门加载失败，先用下面推荐：${err instanceof Error ? err.message : String(err)}`;
     }
   };
   body.querySelectorAll<HTMLButtonElement>("[data-cat]").forEach((btn) => {

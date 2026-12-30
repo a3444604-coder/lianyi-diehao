@@ -254,3 +254,7 @@ body {
   .ly-queue-item .ly-state { margin-left: 0; }
 }
 .ly-author { text-align: center; font-weight: 800; color: #0d9488; margin: 10px 0 4px; }
+.ly-target-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 18px; margin-bottom:12px; border-radius:18px; background:linear-gradient(120deg, rgba(13,148,136,.22), rgba(56,189,248,.14)); border:2px solid rgba(13,148,136,.55); box-shadow:0 10px 28px rgba(13,148,136,.22); }
+.ly-target-label { font-size:17px; font-weight:900; color:#0f766e; }
+.ly-target-select { font-size:16px; font-weight:800; padding:10px 14px; border-radius:12px; border:2px solid #0d9488; background:#fff; color:#0f766e; min-width:240px; cursor:pointer; }
+.ly-target-lock { font-weight:800; color:#0d9488; }

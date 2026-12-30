@@ -563,7 +563,7 @@ impl SessionManager {
   ) -> Result<(), String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
-    let key = AccountKey { provider_id, uuid };
+    let key = AccountKey { provider_id, uuid: uuid.clone() };
     // 先切到该账号，确保网页层打开
     self.switch_account_internal(app, key.clone(), false).await?;
     #[cfg(desktop)]
@@ -576,44 +576,26 @@ impl SessionManager {
       }
       let label = label.ok_or_else(|| "账号网页还没打开".to_string())?;
       let wv = app.get_webview(&label).ok_or_else(|| "账号网页不存在".to_string())?;
-      let text_js = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
-      let js = format!(
-        r#"(() => {{
-          const text = {text_js};
-          let tries = 0;
-          const send = () => {{
-            tries++;
-            const boxes = [...document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]')]
-              .filter(el => el.offsetParent !== null);
-            const box = boxes[boxes.length - 1];
-            if (!box) return tries < 40;
-            box.focus();
-            if (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') {{
-              const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
-              if (setter) setter.call(box, text); else box.value = text;
-              box.dispatchEvent(new Event('input', {{ bubbles: true }}));
-            }} else {{
-              document.execCommand('selectAll', false, null);
-              document.execCommand('insertText', false, text);
-              box.dispatchEvent(new Event('input', {{ bubbles: true }}));
-            }}
-            setTimeout(() => {{
-              const btns = [...document.querySelectorAll('button, [role="button"]')]
-                .filter(b => b.offsetParent !== null && !b.disabled);
-              const btn = btns.find(b => /send|发送/i.test((b.getAttribute('aria-label')||'') + ' ' + (b.title||'') + ' ' + (b.textContent||'')));
-              if (btn) btn.click();
-              else box.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', bubbles: true }}));
-            }}, 800);
-            return false;
-          }};
-          if (send()) {{
-            const timer = setInterval(() => {{ if (!send()) clearInterval(timer); }}, 500);
-            setTimeout(() => clearInterval(timer), 21000);
-          }}
-        }})()"#
-      );
-      wv.eval(&js).map_err(|e| e.to_string())?;
-      Ok(())
+      // 复用群聊已验证的发送脚本（站点适配器找输入框+填字+点发送+回执）
+      let adapter = {
+        let locked = self.inner.lock().await;
+        let host = wv.url().ok().and_then(|u| u.host_str().map(|h| h.to_string())).unwrap_or_default();
+        site_adapters::resolve_adapter_for_host(&locked.app_data_dir, &host)
+      };
+      let job_id = format!("skill-apply-{}", uuid);
+      let send_js = build_group_send_js(&adapter, &job_id, text);
+      let mut last_err = "发送失败".to_string();
+      for attempt in 0..24 {
+        let Some(res) = Self::eval_json_callback(&wv, &send_js).await else { break };
+        if res.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+          return Ok(());
+        }
+        last_err = res.get("error").and_then(|v| v.as_str()).unwrap_or("发送失败").to_string();
+        let status = res.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        if status != "no_composer" || attempt == 23 { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      }
+      Err(last_err)
     }
     #[cfg(not(desktop))]
     {
