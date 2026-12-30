@@ -116,6 +116,7 @@ button:focus-visible, .ly-input:focus-visible, .ly-select:focus-visible, .ly-tex
 .ly-card h3 { margin: 0; font-size: 14px; font-weight: 600; word-break: break-all; }
 .ly-card p { margin: 0; color: var(--text-sub); font-size: 12px; line-height: 1.55; flex: 1; }
 .ly-meta { color: var(--text-muted); font-size: 12px; }
+.ly-author { text-align: center; font-weight: 800; font-size: 13px; color: var(--primary); letter-spacing: .12em; }
 .ly-status { color: var(--text-sub); font-size: 13px; margin: 10px 0; white-space: pre-wrap; }
 .ly-queue-item { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border);
   border-radius: 12px; margin-bottom: 8px; background: var(--stage-bg); font-size: 13px;

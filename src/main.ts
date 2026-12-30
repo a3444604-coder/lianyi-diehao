@@ -36482,5 +36482,11 @@ initLianyiFeatures({
     }
   },
   openExternal: async (url) => { await invoke("open_external_url", { url }); },
+  translateText: async (text) => {
+    const res = await invoke<{ translatedText?: string }>("translate_text", {
+      text, targetLangOverride: "zh-CN", forceFree: true,
+    });
+    return res.translatedText ?? "";
+  },
 });
 void bootstrap();

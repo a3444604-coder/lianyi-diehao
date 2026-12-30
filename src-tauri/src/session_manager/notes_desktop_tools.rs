@@ -4032,6 +4032,7 @@ impl SessionManager {
     app: &AppHandle,
     raw_text: &str,
     target_lang_override: Option<&str>,
+    force_free: bool,
   ) -> Result<TranslateTextResult, String> {
     let text = raw_text.trim();
     if text.is_empty() {
@@ -4213,7 +4214,7 @@ impl SessionManager {
       other => other,
     };
 
-    if engine == "muse_side_chat" {
+    if !force_free && engine == "muse_side_chat" {
       if candidates.is_empty() {
         return Err(if selected_ids.is_empty() {
           "未找到已登录的 Agent 账号，请在 AI 助手中添加并登录账号，或在设置中手动勾选".to_string()
@@ -4236,7 +4237,7 @@ impl SessionManager {
         .await;
     }
 
-    if engine == "brain" {
+    if !force_free && engine == "brain" {
       if brain_candidates.is_empty() {
         return Err(
           "尚未配置本机内置大脑 / Agent 账号，请先在「本机大脑」中勾选已登录 Agent 或配置 API 后再试"
@@ -4300,31 +4301,82 @@ impl SessionManager {
       .append_pair("q", &clipped_text)
       .finish();
     let req_url = format!("https://translate.googleapis.com/translate_a/single?{url_qs}");
-    let resp = client
+    // 谷歌翻译直连在国内常被墙：失败不直接报错，继续走 MyMemory 兜底
+    // （两个请求都经上面的中转代理客户端发出）
+    let mut out = String::new();
+    let mut last_err = String::new();
+    match client
       .post(&req_url)
       .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded; charset=UTF-8")
       .body(form_body)
       .send()
       .await
-      .map_err(|e| format!("免费翻译请求失败: {e}"))?;
-    if !resp.status().is_success() {
-      return Err(format!("免费翻译服务返回 HTTP {}", resp.status().as_u16()));
+    {
+      Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+        Ok(val) => {
+          if let Some(segs) = val.get(0).and_then(|v| v.as_array()) {
+            for seg in segs {
+              if let Some(part) = seg.get(0).and_then(|v| v.as_str()) {
+                out.push_str(part);
+              }
+            }
+          }
+        }
+        Err(e) => last_err = format!("解析翻译结果失败: {e}"),
+      },
+      Ok(resp) => last_err = format!("免费翻译服务返回 HTTP {}", resp.status().as_u16()),
+      Err(e) => last_err = format!("免费翻译请求失败: {e}"),
     }
-    let val: Value = resp
-      .json()
-      .await
-      .map_err(|e| format!("解析翻译结果失败: {e}"))?;
-    let mut out = String::new();
-    if let Some(segs) = val.get(0).and_then(|v| v.as_array()) {
-      for seg in segs {
-        if let Some(part) = seg.get(0).and_then(|v| v.as_str()) {
-          out.push_str(part);
+    if out.trim().is_empty() || out.trim() == clipped_text.trim() {
+      out.clear();
+      let mm_qs = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("q", &clipped_text.chars().take(500).collect::<String>())
+        .append_pair("langpair", &format!("en|{target_lang}"))
+        .finish();
+      let mm_url = format!("https://api.mymemory.translated.net/get?{mm_qs}");
+      match client.get(&mm_url).send().await {
+        Ok(resp) if resp.status().is_success() => {
+          if let Ok(val) = resp.json::<Value>().await {
+            let status_ok = val
+              .get("responseStatus")
+              .map(|v| v.as_i64() == Some(200) || v.as_str() == Some("200"))
+              .unwrap_or(true);
+            if status_ok {
+              if let Some(t) = val
+                .pointer("/responseData/translatedText")
+                .and_then(|v| v.as_str())
+              {
+                let t = t.trim();
+                if !t.is_empty()
+                  && t != clipped_text.trim()
+                  && !t.to_ascii_uppercase().contains("MYMEMORY WARNING")
+                  && !t.to_ascii_uppercase().contains("INVALID")
+                {
+                  out = t.to_string();
+                }
+              }
+            }
+          }
+        }
+        Ok(resp) => {
+          if last_err.is_empty() {
+            last_err = format!("MyMemory 返回 HTTP {}", resp.status().as_u16());
+          }
+        }
+        Err(e) => {
+          if last_err.is_empty() {
+            last_err = format!("MyMemory 请求失败: {e}");
+          }
         }
       }
     }
     let trimmed = out.trim().to_string();
     if trimmed.is_empty() {
-      return Err("未获取到翻译结果".to_string());
+      return Err(if last_err.is_empty() {
+        "未获取到翻译结果".to_string()
+      } else {
+        last_err
+      });
     }
     Ok(TranslateTextResult {
       translated_text: trimmed,

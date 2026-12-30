@@ -9,6 +9,8 @@ export interface LianyiDeps {
   // 面板开/关通知主界面，由主界面统一同步原生网页层显隐（避免两边状态打架）
   onPanelChange?: (open: boolean) => void;
   openExternal?: (url: string) => Promise<void>;
+  // 后端免费翻译（走中转代理，绕开网页直连被墙）；只走免费接口，不耗账号额度
+  translateText?: (text: string) => Promise<string>;
 }
 
 interface SkillRepo {
@@ -125,27 +127,78 @@ const TRANSLATE_CACHE_KEY = "lianyi_skill_desc_zh";
 function loadTranslateCache(): Record<string, string> {
   try { return JSON.parse(localStorage.getItem(TRANSLATE_CACHE_KEY) || "{}"); } catch { return {}; }
 }
+let msTranslateToken = "";
+function validZh(out: string, src: string): boolean {
+  const t = out.trim();
+  return Boolean(t) && t !== src && /[\u4e00-\u9fff]/.test(t)
+    && !/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT|YOU USED ALL AVAILABLE/i.test(t);
+}
 async function translateToZh(text: string): Promise<string> {
   const src = text.trim().slice(0, 500);
   if (!src || /[\u4e00-\u9fff]/.test(src)) return src;
   const cache = loadTranslateCache();
   if (cache[src]) return cache[src];
   let out = "";
-  try {
-    const res = await fetchTimeout(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(src)}`);
-    if (res.ok) {
-      const data = (await res.json()) as unknown[][][];
-      out = (data[0] ?? []).map((seg) => String((seg as unknown[])[0] ?? "")).join("");
-    }
-  } catch { /* 走兜底 */ }
+  // 1) 后端免费翻译：请求从原生层发出并走中转代理，
+  //    网页直连谷歌翻译在国内常被墙，这条最稳
+  if (deps.translateText) {
+    try { out = await deps.translateText(src); } catch { out = ""; }
+    if (!validZh(out, src)) out = "";
+  }
+  // 2) 谷歌翻译直连
   if (!out) {
     try {
-      const res = await fetchTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(src)}&langpair=en|zh-CN`);
+      const res = await fetchTimeout(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(src)}`, 8000);
       if (res.ok) {
-        const data = (await res.json()) as { responseData?: { translatedText?: string } };
-        out = data.responseData?.translatedText ?? "";
+        const data = (await res.json()) as unknown[][][];
+        out = (data[0] ?? []).map((seg) => String((seg as unknown[])[0] ?? "")).join("");
+      }
+    } catch { /* 走兜底 */ }
+    if (!validZh(out, src)) out = "";
+  }
+  // 3) 微软翻译（Edge 免费通道，国内可直连）
+  if (!out) {
+    try {
+      if (!msTranslateToken) {
+        const auth = await fetchTimeout("https://edge.microsoft.com/translate/auth", 8000);
+        if (auth.ok) msTranslateToken = (await auth.text()).trim();
+      }
+      if (msTranslateToken) {
+        const res = await fetchTimeout("https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=en&to=zh-Hans", 8000, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${msTranslateToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify([{ Text: src }]),
+        });
+        if (res.status === 401) msTranslateToken = "";
+        if (res.ok) {
+          const data = (await res.json()) as Array<{ translations?: Array<{ text?: string }> }>;
+          out = data[0]?.translations?.[0]?.text ?? "";
+        }
+      }
+    } catch { /* 走兜底 */ }
+    if (!validZh(out, src)) out = "";
+  }
+  // 4) MyMemory 兜底
+  if (!out) {
+    try {
+      const res = await fetchTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(src)}&langpair=en|zh-CN`, 8000);
+      if (res.ok) {
+        const data = (await res.json()) as { responseData?: { translatedText?: string }; responseStatus?: number | string };
+        if (String(data.responseStatus ?? 200) === "200") out = data.responseData?.translatedText ?? "";
+      }
+    } catch { /* 走兜底 */ }
+    if (!validZh(out, src)) out = "";
+  }
+  // 5) Lingva 兜底
+  if (!out) {
+    try {
+      const res = await fetchTimeout(`https://lingva.ml/api/v1/en/zh/${encodeURIComponent(src)}`, 8000);
+      if (res.ok) {
+        const data = (await res.json()) as { translation?: string };
+        out = data.translation ?? "";
       }
     } catch { /* 翻译失败保留英文 */ }
+    if (!validZh(out, src)) out = "";
   }
   if (out && out !== src) {
     cache[src] = out;
@@ -308,9 +361,10 @@ function openSkillHub(): void {
       status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
       grid.innerHTML = repos.map((r, i) => `
         <div class="ly-card">
-          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 · 我的 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
+          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
           ${r.cn_name ? `<div class="ly-meta">${esc(r.full_name)}${r.cn_cat ? ` · ${esc(r.cn_cat)}` : ""}</div>` : ""}
           <p data-desc="${i}">${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
+          ${r.full_name === PINNED_SKILL.full_name ? `<div class="ly-author">作者自研</div>` : ""}
           <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
           <div class="ly-row" style="margin:0">
             <button class="ly-btn" data-apply="${i}" type="button">一键应用到账号</button>

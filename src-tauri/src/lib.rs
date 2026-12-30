@@ -1847,12 +1847,18 @@ async fn translate_text(
   webview: tauri::Webview,
   text: String,
   target_lang_override: Option<String>,
+  force_free: Option<bool>,
 ) -> Result<storage::TranslateTextResult, String> {
   if webview.label() != "manager" {
     return Err("仅主管理页可调用翻译".to_string());
   }
   mgr
-    .translate_text(&app, &text, target_lang_override.as_deref())
+    .translate_text(
+      &app,
+      &text,
+      target_lang_override.as_deref(),
+      force_free.unwrap_or(false),
+    )
     .await
 }
 
