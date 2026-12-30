@@ -574,6 +574,16 @@ function openBatchEmail(): void {
     }
     // 关面板恢复原生网页层，不然登录页被面板盖住填不了验证码
     closePanel();
+    // 自动把邮箱填进登录页并点继续/发码，用户只填验证码
+    if (item.uuid) {
+      for (const delay of [800, 2500, 6000]) {
+        setTimeout(() => {
+          void deps.callCommand("autofill_login_email", {
+            providerId: item.providerId, uuid: item.uuid, email: item.email,
+          }).catch(() => undefined);
+        }, delay);
+      }
+    }
   };
 
   const advance = async (mark: "done" | "skipped"): Promise<void> => {

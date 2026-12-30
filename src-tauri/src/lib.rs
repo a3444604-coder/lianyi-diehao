@@ -1312,6 +1312,17 @@ async fn switch_account(
 }
 
 #[tauri::command]
+async fn autofill_login_email(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  uuid: String,
+  email: String,
+) -> Result<(), String> {
+  mgr.autofill_login_email(&app, &provider_id, &uuid, &email).await
+}
+
+#[tauri::command]
 async fn set_modal_active(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4610,6 +4621,7 @@ pub fn run() {
       reveal_downloaded_file,
       pick_download_directory,
       switch_account,
+      autofill_login_email,
       set_modal_active,
       focus_manager_webview,
       open_muse_network_url,

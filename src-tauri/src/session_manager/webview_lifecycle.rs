@@ -485,6 +485,71 @@ impl SessionManager {
     self.switch_account_internal(app, key, false).await
   }
 
+  /// 半自动批量登录：把邮箱填进登录页并点继续/发码，验证码仍由用户自己填。
+  pub async fn autofill_login_email(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_provider: &str,
+    raw_uuid: &str,
+    email: &str,
+  ) -> Result<(), String> {
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let key = AccountKey { provider_id, uuid };
+    #[cfg(desktop)]
+    {
+      let label = self
+        .account_webview_label(&key)
+        .await
+        .ok_or_else(|| "账号网页还没打开".to_string())?;
+      let wv = app.get_webview(&label).ok_or_else(|| "账号网页不存在".to_string())?;
+      let email_js = serde_json::to_string(email).unwrap_or_else(|_| "\"\"".to_string());
+      let js = format!(
+        r#"(() => {{
+          const email = {email_js};
+          let tries = 0;
+          const fill = () => {{
+            tries++;
+            const inputs = [...document.querySelectorAll('input')].filter(i => i.offsetParent !== null && !i.disabled);
+            const target = inputs.find(i => i.type === 'email')
+              || inputs.find(i => /email|mail/i.test((i.name||'') + ' ' + (i.id||'') + ' ' + (i.placeholder||'') + ' ' + (i.autocomplete||'')))
+              || inputs.find(i => i.type === 'text' || i.type === '');
+            if (!target) return tries < 40;
+            if (target.value !== email) {{
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+              if (setter) setter.call(target, email); else target.value = email;
+              target.dispatchEvent(new Event('input', {{ bubbles: true }}));
+              target.dispatchEvent(new Event('change', {{ bubbles: true }}));
+            }}
+            target.focus();
+            if (!window.__lyAutofillClicked) {{
+              window.__lyAutofillClicked = true;
+              setTimeout(() => {{
+                const btns = [...document.querySelectorAll('button, [role="button"], input[type="submit"]')]
+                  .filter(b => b.offsetParent !== null && !b.disabled);
+                const btn = btns.find(b => /continue|next|send|sign in|log in|继续|下一步|发送|登录/i.test(b.textContent || b.value || ''))
+                  || btns.find(b => b.type === 'submit');
+                btn?.click();
+              }}, 700);
+            }}
+            return false;
+          }};
+          if (fill()) {{
+            const timer = setInterval(() => {{ if (!fill()) clearInterval(timer); }}, 500);
+            setTimeout(() => clearInterval(timer), 21000);
+          }}
+        }})()"#
+      );
+      wv.eval(&js).map_err(|e| e.to_string())?;
+      Ok(())
+    }
+    #[cfg(not(desktop))]
+    {
+      let _ = (app, key, email);
+      Err("移动端暂不支持自动填邮箱".to_string())
+    }
+  }
+
   #[cfg(desktop)]
   #[allow(dead_code)]
   pub(crate) async fn account_webview_label(&self, key: &AccountKey) -> Option<String> {
