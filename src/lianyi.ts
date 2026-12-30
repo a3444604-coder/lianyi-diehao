@@ -552,7 +552,7 @@ function openBatchEmail(): void {
       <span class="ly-status" id="ly-rename-status" style="margin:0"></span>
     </div>
     <div class="ly-row" style="margin-top:10px">
-      <input class="ly-input" id="ly-rename-prefix" placeholder="备注前缀，如 账号" style="max-width:180px" />
+      <input class="ly-input" id="ly-rename-prefix" placeholder="备注前缀，如 内容" style="max-width:180px" />
       <input class="ly-input" id="ly-rename-start" type="number" value="1" min="1" style="max-width:90px" />
       <button class="ly-btn ghost" id="ly-rename-number" type="button">全部账号按顺序编号备注</button>
     </div>`;
@@ -667,11 +667,19 @@ function openBatchEmail(): void {
     const start = Math.max(1, Number((body.querySelector("#ly-rename-start") as HTMLInputElement).value) || 1);
     const list = accounts().filter((a) => a.providerId === pid);
     if (!list.length) { renameStatus.textContent = "这个平台还没有账号"; return; }
-    let okCount = 0;
-    for (let i = 0; i < list.length; i++) {
-      if (await renameOne(pid, list[i].uuid, `${prefix}${start + i}`)) okCount++;
+    // 按 前缀1、前缀2、前缀3… 顺序编号；已有的相同备注跳过顺延，不重名
+    const taken = new Set(accounts()
+      .filter((a) => !(a.providerId === pid && list.some((x) => x.uuid === a.uuid)))
+      .map((a) => (a.alias ?? "").trim())
+      .filter(Boolean));
+    let okCount = 0; let num = start; const used: string[] = [];
+    for (const acc of list) {
+      while (taken.has(`${prefix}${num}`)) num++;
+      const alias = `${prefix}${num}`;
+      taken.add(alias); used.push(alias); num++;
+      if (await renameOne(pid, acc.uuid, alias)) okCount++;
     }
-    renameStatus.textContent = `编号备注完成 ${okCount}/${list.length} 个（${prefix}${start} 起）`;
+    renameStatus.textContent = `编号备注完成 ${okCount}/${list.length} 个：${used.join("、")}`;
   });
   body.querySelector("#ly-batch-next")?.addEventListener("click", () => void advance("done"));
   body.querySelector("#ly-batch-skip")?.addEventListener("click", () => void advance("skipped"));
