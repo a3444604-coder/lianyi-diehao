@@ -58,7 +58,7 @@ jobs:
           Copy-Item src-tauri/icons/128x128.png browser-extension/icons/128.png -Force
 
       - name: Build NSIS installer
-        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
+        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis --config '{"bundle":{"externalBin":["binaries/sing-box"],"resources":{"binaries/sing-box-x86_64-pc-windows-msvc.exe":"sing-box.exe"}}}'
 
       - name: Upload NSIS installer
         uses: actions/upload-artifact@v4
