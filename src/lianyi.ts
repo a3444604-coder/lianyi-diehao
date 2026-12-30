@@ -552,7 +552,7 @@ function openBatchEmail(): void {
       <span class="ly-status" id="ly-rename-status" style="margin:0"></span>
     </div>
     <div class="ly-row" style="margin-top:10px">
-      <input class="ly-input" id="ly-rename-prefix" placeholder="备注前缀，如 内容" style="max-width:180px" />
+      <input class="ly-input" id="ly-rename-prefix" value="账号" placeholder="备注前缀，如 内容" style="max-width:180px" />
       <input class="ly-input" id="ly-rename-start" type="number" value="1" min="1" style="max-width:90px" />
       <button class="ly-btn ghost" id="ly-rename-number" type="button">全部账号按顺序编号备注</button>
     </div>`;
