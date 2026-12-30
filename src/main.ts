@@ -7220,7 +7220,8 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
           <button class="lg-topbar-chip ${desktopTab === "pools" ? "active" : ""}" data-desktop-tab="pools" type="button">${tHtml("代理池")}</button>
-          <button class="lg-topbar-chip ${desktopTab === "notes" ? "active" : ""}" data-desktop-tab="notes" type="button">${tHtml("笔记本")}</button>
+          <button id="ly-top-skills" class="lg-topbar-chip ly-top-chip" type="button">${tHtml("Skill 大全")}</button>
+          <button id="ly-top-batch" class="lg-topbar-chip ly-top-chip" type="button">${tHtml("批量邮箱")}</button>
           <button id="sync-btn" class="lg-topbar-chip" title="${tHtml("加密备份文件")}" type="button">${tHtml("备份")}</button>
           <button id="topbar-thanks-btn" class="lg-topbar-chip thanks-chip ${modal.kind === "thanks" ? "active" : ""}" title="${tHtml("特别感谢")}" type="button">♥ ${tHtml("特别感谢")}</button>
           ${extTabsHtml}

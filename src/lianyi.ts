@@ -15,6 +15,9 @@ interface SkillRepo {
   html_url: string;
   default_branch: string;
   language: string | null;
+  cn_name?: string;
+  cn_desc?: string;
+  cn_cat?: string;
 }
 
 interface QueueItem { email: string; providerId: string; uuid?: string; state: "pending" | "current" | "done" | "skipped" | "failed"; note?: string }
@@ -30,6 +33,42 @@ const PINNED_SKILL: SkillRepo = {
   default_branch: "main",
   language: "Python",
 };
+
+// 中文分类：点分类直接出推荐，不用懂英文；query 是给 GitHub 的英文检索词
+const SKILL_CATEGORIES: Array<{ label: string; query: string }> = [
+  { label: "全部推荐", query: "" },
+  { label: "视频创作", query: "video generation editing skill" },
+  { label: "图片设计", query: "image design generation skill" },
+  { label: "写作运营", query: "writing content marketing skill" },
+  { label: "编程开发", query: "coding development skill" },
+  { label: "数据股票", query: "data analysis finance stock skill" },
+  { label: "办公效率", query: "office productivity documents skill" },
+  { label: "抖音小红书", query: "social media short video content skill" },
+];
+// 中文搜索词自动翻译成英文检索词，用户只打中文也能搜到
+const ZH_TERMS: Record<string, string> = {
+  "视频": "video", "剪辑": "video editing", "复刻": "video remake", "穿搭": "outfit fashion",
+  "图片": "image", "生图": "image generation", "设计": "design", "海报": "poster design",
+  "写作": "writing", "文案": "copywriting", "小说": "novel writing", "运营": "content marketing",
+  "编程": "coding", "代码": "code", "开发": "development", "网站": "website", "爬虫": "web scraping",
+  "数据": "data analysis", "股票": "stock finance", "炒股": "stock trading", "币": "crypto trading",
+  "办公": "office productivity", "表格": "spreadsheet excel", "文档": "documents", "翻译": "translation",
+  "抖音": "short video social media", "小红书": "social media content", "直播": "livestream",
+  "音乐": "music", "配音": "voice tts", "客服": "customer service", "电商": "ecommerce",
+  "学习": "learning tutor", "英语": "english learning", "简历": "resume", "面试": "interview",
+  "游戏": "game", "提示词": "prompt engineering", "自动化": "automation workflow",
+};
+function translateQuery(q: string): string {
+  let out = q;
+  for (const [zh, en] of Object.entries(ZH_TERMS)) out = out.split(zh).join(` ${en} `);
+  return out.replace(/\s+/g, " ").trim();
+}
+// 内置中文推荐：打开就有内容，GitHub 限流/断网时也不空白
+const CURATED_SKILLS: SkillRepo[] = [
+  { full_name: "anthropics/skills", cn_name: "官方技能库", cn_cat: "全部推荐", cn_desc: "Anthropic 官方开源技能合集，文档、表格、演示等常用技能都在这里", description: "Public repository for Agent Skills", stargazers_count: 0, html_url: "https://github.com/anthropics/skills", default_branch: "main", language: null },
+  { full_name: "ComposioHQ/awesome-claude-skills", cn_name: "技能精选合集", cn_cat: "全部推荐", cn_desc: "社区精选的 Claude 技能大全，按用途分类，适合先逛一圈找灵感", description: "A curated list of awesome Claude Skills", stargazers_count: 0, html_url: "https://github.com/ComposioHQ/awesome-claude-skills", default_branch: "main", language: null },
+  { full_name: "obra/superpowers", cn_name: "编程超能力", cn_cat: "编程开发", cn_desc: "让 AI 编程更靠谱的一套技能：先规划、写测试、再动手", description: "An agentic skills framework & software development methodology", stargazers_count: 0, html_url: "https://github.com/obra/superpowers", default_branch: "main", language: null },
+];
 let deps: LianyiDeps;
 let panel: HTMLElement | null = null;
 
@@ -56,16 +95,49 @@ function accountLabel(a: AccountRecord): string { return `${a.alias || a.account
 
 /* ---------------- Skill 大全 ---------------- */
 
-async function searchSkills(query: string): Promise<SkillRepo[]> {
-  const q = query.trim()
-    ? `${query.trim()} skill in:name,description,readme`
-    : "topic:claude-skills OR topic:agent-skills OR SKILL.md skill";
-  const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=30`;
+async function ghSearch(q: string, perPage = 24): Promise<SkillRepo[]> {
+  const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${perPage}`;
   const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
   if (!res.ok) throw new Error(`GitHub 搜索失败 ${res.status}（未登录限流时稍后再试）`);
   const data = (await res.json()) as { items?: SkillRepo[] };
-  const items = (data.items ?? []).filter((r) => r.full_name !== PINNED_SKILL.full_name);
-  // 置顶自己的 skill：拉最新星标/简介，失败用内置信息，永远排第一
+  return data.items ?? [];
+}
+
+async function searchSkills(query: string): Promise<SkillRepo[]> {
+  const raw = query.trim();
+  let items: SkillRepo[] = [];
+  if (!raw) {
+    // 默认推荐：多路热门合并，保证打开就有满满内容，不只置顶一条
+    const batches = await Promise.allSettled([
+      ghSearch("topic:claude-skills"),
+      ghSearch("awesome claude skills in:name,description"),
+      ghSearch("agent skills SKILL.md in:name,description,readme"),
+    ]);
+    const seen = new Set<string>();
+    for (const b of batches) {
+      if (b.status !== "fulfilled") continue;
+      for (const r of b.value) {
+        if (seen.has(r.full_name)) continue;
+        seen.add(r.full_name); items.push(r);
+      }
+    }
+    items.sort((a, b) => b.stargazers_count - a.stargazers_count);
+    items = items.slice(0, 30);
+    // 内置中文推荐垫底补齐（去重），断网/限流时也有内容
+    for (const c of CURATED_SKILLS) if (!seen.has(c.full_name)) items.push(c);
+    if (!items.length) items = [...CURATED_SKILLS];
+  } else {
+    const en = translateQuery(raw);
+    items = await ghSearch(`${en} skill in:name,description,readme`);
+    if (!items.length && en !== raw) items = await ghSearch(`${raw} skill in:name,description,readme`);
+    // 中文分类/关键词命中内置推荐时也带上
+    for (const c of CURATED_SKILLS) {
+      if ((c.cn_cat && raw.includes(c.cn_cat)) || (c.cn_desc && c.cn_desc.includes(raw))) {
+        if (!items.some((r) => r.full_name === c.full_name)) items.unshift(c);
+      }
+    }
+  }
+  items = items.filter((r) => r.full_name !== PINNED_SKILL.full_name);
   let pinned = PINNED_SKILL;
   try {
     const pr = await fetch(`https://api.github.com/repos/${PINNED_SKILL.full_name}`, { headers: { Accept: "application/vnd.github+json" } });
@@ -132,18 +204,19 @@ function openSkillHub(): void {
   const accs = accounts();
   body.innerHTML = `
     <div class="ly-row">
-      <input class="ly-input" id="ly-skill-q" placeholder="搜 skill，如 video / writing / 股票，留空看热门" />
+      <input class="ly-input" id="ly-skill-q" placeholder="中文搜就行，如：视频 / 文案 / 股票 / 抖音，留空看推荐" />
       <select class="ly-select" id="ly-skill-account">
         ${accs.length ? accs.map((a) => `<option value="${esc(a.providerId)}:${esc(a.uuid)}">${esc(accountLabel(a))}</option>`).join("") : `<option value="">（还没有账号）</option>`}
       </select>
       <button class="ly-btn" id="ly-skill-search" type="button">搜索</button>
     </div>
+    <div class="ly-row ly-cats" id="ly-skill-cats">${SKILL_CATEGORIES.map((c, i) => `<button class="ly-cat ${i === 0 ? "active" : ""}" data-cat="${i}" type="button">${esc(c.label)}</button>`).join("")}</div>
     <div class="ly-status" id="ly-skill-status"></div>
     <div class="ly-grid" id="ly-skill-grid"></div>`;
   const status = body.querySelector("#ly-skill-status") as HTMLElement;
   const grid = body.querySelector("#ly-skill-grid") as HTMLElement;
-  const run = async (): Promise<void> => {
-    const q = (body.querySelector("#ly-skill-q") as HTMLInputElement).value;
+  const run = async (override?: string): Promise<void> => {
+    const q = override ?? (body.querySelector("#ly-skill-q") as HTMLInputElement).value;
     status.textContent = "搜索中…";
     grid.innerHTML = "";
     try {
@@ -151,8 +224,9 @@ function openSkillHub(): void {
       status.textContent = repos.length ? `找到 ${repos.length} 个` : "没找到，换个关键词";
       grid.innerHTML = repos.map((r, i) => `
         <div class="ly-card">
-          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 · 我的 " : ""}${esc(r.full_name)}</h3>
-          <p>${esc(r.description ?? "无简介")}</p>
+          <h3>${r.full_name === PINNED_SKILL.full_name ? "📌 置顶 · 我的 " : ""}${esc(r.cn_name ?? r.full_name)}</h3>
+          ${r.cn_name ? `<div class="ly-meta">${esc(r.full_name)}${r.cn_cat ? ` · ${esc(r.cn_cat)}` : ""}</div>` : ""}
+          <p>${esc(r.cn_desc ?? r.description ?? "无简介")}</p>
           <div class="ly-meta">★ ${r.stargazers_count}${r.language ? ` · ${esc(r.language)}` : ""}</div>
           <div class="ly-row" style="margin:0">
             <button class="ly-btn" data-apply="${i}" type="button">一键应用到账号</button>
@@ -173,6 +247,15 @@ function openSkillHub(): void {
       status.textContent = String(err instanceof Error ? err.message : err);
     }
   };
+  body.querySelectorAll<HTMLButtonElement>("[data-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll(".ly-cat").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+      const cat = SKILL_CATEGORIES[Number(btn.dataset.cat)];
+      (body.querySelector("#ly-skill-q") as HTMLInputElement).value = cat.label === "全部推荐" ? "" : cat.label;
+      void run(cat.query);
+    });
+  });
   body.querySelector("#ly-skill-search")?.addEventListener("click", () => void run());
   body.querySelector("#ly-skill-q")?.addEventListener("keydown", (e) => {
     if ((e as KeyboardEvent).key === "Enter") void run();
@@ -284,14 +367,12 @@ function openBatchEmail(): void {
 
 export function initLianyiFeatures(d: LianyiDeps): void {
   deps = d;
-  if (document.querySelector(".ly-dock")) return;
-  const dock = document.createElement("div");
-  dock.className = "ly-dock";
-  dock.innerHTML = `
-    <button type="button" id="ly-dock-skills">Skill 大全</button>
-    <button type="button" id="ly-dock-batch">批量邮箱</button>`;
-  document.body.appendChild(dock);
-  dock.querySelector("#ly-dock-skills")?.addEventListener("click", openSkillHub);
-  dock.querySelector("#ly-dock-batch")?.addEventListener("click", openBatchEmail);
+  if ((window as unknown as { __lyInit?: boolean }).__lyInit) return;
+  (window as unknown as { __lyInit?: boolean }).__lyInit = true;
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("#ly-top-skills")) openSkillHub();
+    else if (t.closest("#ly-top-batch")) openBatchEmail();
+  });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
 }

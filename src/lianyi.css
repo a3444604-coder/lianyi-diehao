@@ -128,3 +128,71 @@ button:focus-visible, .ly-input:focus-visible, .ly-select:focus-visible, .ly-tex
   button, .ly-card, .ly-progress > div { transition: none; }
   .ly-card:hover { transform: none; }
 }
+
+/* —— 明显质感版：青绿水纹渐变 + 毛玻璃 + 立体阴影，布局不变 —— */
+body {
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(45, 212, 191, .28), transparent 60%),
+    radial-gradient(900px 480px at 105% 0%, rgba(56, 189, 248, .22), transparent 55%),
+    radial-gradient(760px 620px at 50% 115%, rgba(20, 184, 166, .16), transparent 60%),
+    var(--stage-bg) !important;
+}
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(20, 184, 166, .22), transparent 60%),
+    radial-gradient(900px 480px at 105% 0%, rgba(14, 116, 144, .25), transparent 55%),
+    var(--stage-bg) !important;
+}
+.wx-desktop .glass-topbar, .glass-topbar {
+  background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(240,253,250,.62)) !important;
+  -webkit-backdrop-filter: saturate(190%) blur(26px); backdrop-filter: saturate(190%) blur(26px);
+  border-bottom: 1px solid rgba(13,148,136,.22) !important;
+  box-shadow: 0 10px 34px rgba(13,84,74,.13), inset 0 1px 0 rgba(255,255,255,.75) !important;
+}
+:root[data-theme="dark"] .wx-desktop .glass-topbar, :root[data-theme="dark"] .glass-topbar {
+  background: linear-gradient(180deg, rgba(24,38,34,.88), rgba(16,28,25,.72)) !important;
+  box-shadow: 0 10px 34px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08) !important;
+}
+.glass-topbar-title {
+  font-weight: 800 !important; letter-spacing: .04em;
+  background: linear-gradient(92deg, #0f766e, #14b8a6 55%, #0284c7);
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+.lg-topbar-chip {
+  border: 1px solid rgba(13,148,136,.18) !important; border-radius: 999px !important;
+  background: rgba(255,255,255,.66) !important; font-weight: 600 !important;
+  box-shadow: 0 2px 8px rgba(13,84,74,.08), inset 0 1px 0 rgba(255,255,255,.8) !important;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease !important;
+}
+.lg-topbar-chip:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(13,84,74,.16), inset 0 1px 0 rgba(255,255,255,.85) !important; }
+.lg-topbar-chip.active {
+  background: linear-gradient(135deg, #0d9488, #14b8a6 60%, #0ea5b7) !important; color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 20px rgba(13,148,136,.38), inset 0 1px 0 rgba(255,255,255,.35) !important;
+}
+.lg-topbar-chip.ly-top-chip { color: #0f766e !important; border-color: rgba(13,148,136,.4) !important; background: linear-gradient(180deg, rgba(204,251,241,.9), rgba(240,253,250,.75)) !important; }
+:root[data-theme="dark"] .lg-topbar-chip { background: rgba(255,255,255,.07) !important; }
+:root[data-theme="dark"] .lg-topbar-chip.ly-top-chip { color: #5eead4 !important; background: rgba(20,184,166,.16) !important; }
+.service-rail {
+  background: linear-gradient(180deg, rgba(240,253,250,.85), rgba(224,242,254,.55)) !important;
+  box-shadow: inset -1px 0 0 rgba(13,148,136,.16), 8px 0 28px rgba(13,84,74,.07);
+}
+:root[data-theme="dark"] .service-rail { background: linear-gradient(180deg, rgba(18,32,28,.9), rgba(14,24,28,.85)) !important; }
+.ly-panel { border-radius: 26px; border: 1px solid rgba(13,148,136,.28);
+  box-shadow: 0 34px 90px rgba(8,60,52,.28), inset 0 1px 0 rgba(255,255,255,.6); }
+.ly-head { background: linear-gradient(120deg, rgba(13,148,136,.2), rgba(56,189,248,.14) 60%, transparent); }
+.ly-head h2 { font-size: 19px; font-weight: 800; }
+.ly-card { border-radius: 18px; background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(240,253,250,.75));
+  border: 1px solid rgba(13,148,136,.16); box-shadow: 0 8px 24px rgba(13,84,74,.1), inset 0 1px 0 rgba(255,255,255,.85); }
+.ly-card:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(13,84,74,.18); border-color: rgba(13,148,136,.42); }
+:root[data-theme="dark"] .ly-card { background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(20,184,166,.06)); }
+.ly-btn { background: linear-gradient(135deg, #0d9488, #14b8a6 60%, #0ea5b7); font-weight: 700;
+  box-shadow: 0 8px 20px rgba(13,148,136,.35), inset 0 1px 0 rgba(255,255,255,.35); }
+.ly-cats { gap: 8px; }
+.ly-cat { border: 1px solid rgba(13,148,136,.3); background: rgba(255,255,255,.7); color: #0f766e;
+  border-radius: 999px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(13,84,74,.08); transition: all .15s ease; }
+.ly-cat:hover { transform: translateY(-1px); }
+.ly-cat.active { background: linear-gradient(135deg, #0d9488, #14b8a6); color: #fff; border-color: transparent;
+  box-shadow: 0 8px 18px rgba(13,148,136,.35); }
+:root[data-theme="dark"] .ly-cat { background: rgba(255,255,255,.07); color: #5eead4; }
