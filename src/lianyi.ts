@@ -544,6 +544,17 @@ function openBatchEmail(): void {
     <div class="ly-row">
       <button class="ly-btn" id="ly-batch-next" type="button">这个登录好了，下一个</button>
       <button class="ly-btn ghost" id="ly-batch-skip" type="button">跳过这个</button>
+    </div>
+    <div class="ly-meta" style="margin-top:18px">批量改账号备注（对上面选的平台生效）</div>
+    <textarea class="ly-textarea" id="ly-rename-text" placeholder="每行一个：邮箱=备注&#10;a@example.com=主力号&#10;b@example.com=备用号"></textarea>
+    <div class="ly-row" style="margin-top:10px">
+      <button class="ly-btn" id="ly-rename-apply" type="button">按对照表改备注</button>
+      <span class="ly-status" id="ly-rename-status" style="margin:0"></span>
+    </div>
+    <div class="ly-row" style="margin-top:10px">
+      <input class="ly-input" id="ly-rename-prefix" placeholder="备注前缀，如 账号" style="max-width:180px" />
+      <input class="ly-input" id="ly-rename-start" type="number" value="1" min="1" style="max-width:90px" />
+      <button class="ly-btn ghost" id="ly-rename-number" type="button">全部账号按顺序编号备注</button>
     </div>`;
   const status = body.querySelector("#ly-batch-status") as HTMLElement;
   const listEl = body.querySelector("#ly-batch-list") as HTMLElement;
@@ -629,6 +640,38 @@ function openBatchEmail(): void {
   body.querySelector("#ly-batch-clear")?.addEventListener("click", () => {
     if (importing) return;
     queue = []; saveQueue(queue); renderQueue(); status.textContent = "队列已清空";
+  });
+  const renameStatus = body.querySelector("#ly-rename-status") as HTMLElement;
+  const renameOne = async (providerId: string, uuid: string, alias: string): Promise<boolean> =>
+    deps.callCommand("rename_account", { providerId, uuid, alias }).catch(() => false);
+  body.querySelector("#ly-rename-apply")?.addEventListener("click", async () => {
+    const pid = (body.querySelector("#ly-batch-provider") as HTMLSelectElement).value;
+    const text = (body.querySelector("#ly-rename-text") as HTMLTextAreaElement).value;
+    const pairs = text.split(/\r?\n/).map((line) => {
+      const m = line.match(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s*[=：:\t ]\s*(.+)/);
+      return m ? { email: m[1].toLowerCase(), alias: m[2].trim() } : null;
+    }).filter((p): p is { email: string; alias: string } => Boolean(p?.alias));
+    if (!pairs.length) { renameStatus.textContent = "没识别到「邮箱=备注」"; return; }
+    let okCount = 0; const missed: string[] = [];
+    for (const p of pairs) {
+      const acc = accounts().find((a) => a.providerId === pid
+        && ((a.accountEmail ?? "").toLowerCase() === p.email || (a.alias ?? "").toLowerCase() === p.email));
+      if (acc && await renameOne(pid, acc.uuid, p.alias)) okCount++;
+      else missed.push(p.email);
+    }
+    renameStatus.textContent = `改好 ${okCount} 个${missed.length ? `，没找到 ${missed.length} 个：${missed.join("、")}` : ""}`;
+  });
+  body.querySelector("#ly-rename-number")?.addEventListener("click", async () => {
+    const pid = (body.querySelector("#ly-batch-provider") as HTMLSelectElement).value;
+    const prefix = (body.querySelector("#ly-rename-prefix") as HTMLInputElement).value.trim() || "账号";
+    const start = Math.max(1, Number((body.querySelector("#ly-rename-start") as HTMLInputElement).value) || 1);
+    const list = accounts().filter((a) => a.providerId === pid);
+    if (!list.length) { renameStatus.textContent = "这个平台还没有账号"; return; }
+    let okCount = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (await renameOne(pid, list[i].uuid, `${prefix}${start + i}`)) okCount++;
+    }
+    renameStatus.textContent = `编号备注完成 ${okCount}/${list.length} 个（${prefix}${start} 起）`;
   });
   body.querySelector("#ly-batch-next")?.addEventListener("click", () => void advance("done"));
   body.querySelector("#ly-batch-skip")?.addEventListener("click", () => void advance("skipped"));
