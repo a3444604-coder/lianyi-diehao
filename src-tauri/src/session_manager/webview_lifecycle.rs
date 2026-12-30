@@ -498,10 +498,13 @@ impl SessionManager {
     let key = AccountKey { provider_id, uuid };
     #[cfg(desktop)]
     {
-      let label = self
-        .account_webview_label(&key)
-        .await
-        .ok_or_else(|| "账号网页还没打开".to_string())?;
+      let mut label = None;
+      for _ in 0..24 {
+        label = self.account_webview_label(&key).await;
+        if label.is_some() { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      }
+      let label = label.ok_or_else(|| "账号网页还没打开".to_string())?;
       let wv = app.get_webview(&label).ok_or_else(|| "账号网页不存在".to_string())?;
       let email_js = serde_json::to_string(email).unwrap_or_else(|_| "\"\"".to_string());
       let js = format!(
@@ -565,10 +568,13 @@ impl SessionManager {
     self.switch_account_internal(app, key.clone(), false).await?;
     #[cfg(desktop)]
     {
-      let label = self
-        .account_webview_label(&key)
-        .await
-        .ok_or_else(|| "账号网页还没打开".to_string())?;
+      let mut label = None;
+      for _ in 0..24 {
+        label = self.account_webview_label(&key).await;
+        if label.is_some() { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      }
+      let label = label.ok_or_else(|| "账号网页还没打开".to_string())?;
       let wv = app.get_webview(&label).ok_or_else(|| "账号网页不存在".to_string())?;
       let text_js = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
       let js = format!(

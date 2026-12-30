@@ -405,6 +405,7 @@ async function applySkill(repo: SkillRepo, accountKey: string, status: HTMLEleme
     let copied = true;
     try { await navigator.clipboard.writeText(installText); } catch { copied = false; }
     status.textContent = `正在发送到 ${accountLabel(account)} …`;
+    closePanel();
     const sent = await deps.callCommand("send_text_to_account", {
       providerId, uuid, text: installText,
     }).catch(() => false);
