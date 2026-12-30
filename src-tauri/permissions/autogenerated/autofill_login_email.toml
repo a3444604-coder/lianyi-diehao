@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-autofill-login-email"
+description = "Enables the autofill_login_email command without any pre-configured scope."
+commands.allow = ["autofill_login_email"]
+
+[[permission]]
+identifier = "deny-autofill-login-email"
+description = "Denies the autofill_login_email command without any pre-configured scope."
+commands.deny = ["autofill_login_email"]

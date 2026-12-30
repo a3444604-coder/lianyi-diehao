@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-send-text-to-account"
+description = "Enables the send_text_to_account command without any pre-configured scope."
+commands.allow = ["send_text_to_account"]
+
+[[permission]]
+identifier = "deny-send-text-to-account"
+description = "Denies the send_text_to_account command without any pre-configured scope."
+commands.deny = ["send_text_to_account"]
