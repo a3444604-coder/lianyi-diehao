@@ -550,6 +550,72 @@ impl SessionManager {
     }
   }
 
+  /// 把文本发到该账号当前聊天输入框并点发送（Skill 一键应用用）。
+  pub async fn send_text_to_account(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_provider: &str,
+    raw_uuid: &str,
+    text: &str,
+  ) -> Result<(), String> {
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let key = AccountKey { provider_id, uuid };
+    // 先切到该账号，确保网页层打开
+    self.switch_account_internal(app, key.clone(), false).await?;
+    #[cfg(desktop)]
+    {
+      let label = self
+        .account_webview_label(&key)
+        .await
+        .ok_or_else(|| "账号网页还没打开".to_string())?;
+      let wv = app.get_webview(&label).ok_or_else(|| "账号网页不存在".to_string())?;
+      let text_js = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
+      let js = format!(
+        r#"(() => {{
+          const text = {text_js};
+          let tries = 0;
+          const send = () => {{
+            tries++;
+            const boxes = [...document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]')]
+              .filter(el => el.offsetParent !== null);
+            const box = boxes[boxes.length - 1];
+            if (!box) return tries < 40;
+            box.focus();
+            if (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') {{
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+              if (setter) setter.call(box, text); else box.value = text;
+              box.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            }} else {{
+              document.execCommand('selectAll', false, null);
+              document.execCommand('insertText', false, text);
+              box.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            }}
+            setTimeout(() => {{
+              const btns = [...document.querySelectorAll('button, [role="button"]')]
+                .filter(b => b.offsetParent !== null && !b.disabled);
+              const btn = btns.find(b => /send|发送/i.test((b.getAttribute('aria-label')||'') + ' ' + (b.title||'') + ' ' + (b.textContent||'')));
+              if (btn) btn.click();
+              else box.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', bubbles: true }}));
+            }}, 800);
+            return false;
+          }};
+          if (send()) {{
+            const timer = setInterval(() => {{ if (!send()) clearInterval(timer); }}, 500);
+            setTimeout(() => clearInterval(timer), 21000);
+          }}
+        }})()"#
+      );
+      wv.eval(&js).map_err(|e| e.to_string())?;
+      Ok(())
+    }
+    #[cfg(not(desktop))]
+    {
+      let _ = text;
+      Err("移动端暂不支持自动发送".to_string())
+    }
+  }
+
   #[cfg(desktop)]
   #[allow(dead_code)]
   pub(crate) async fn account_webview_label(&self, key: &AccountKey) -> Option<String> {

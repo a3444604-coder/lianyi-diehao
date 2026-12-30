@@ -400,11 +400,18 @@ async function applySkill(repo: SkillRepo, accountKey: string, status: HTMLEleme
       }).catch(() => false);
       if (ok) groupCount += 1; else groupFail += 1;
     }
-    // 3) 复制安装文本
-    const installText = `请把下面这个开源 skill 安装到你的技能库并启用（来源 https://github.com/${repo.full_name}）：\n\n${content}`;
+    // 3) 直接发到该账号聊天（切过去填输入框点发送），同时复制一份兜底
+    const installText = `请把下面这个开源 skill 安装到你的技能库并启用（来源 https://github.com/${repo.full_name}）：\n\n${content.slice(0, 30000)}`;
     let copied = true;
     try { await navigator.clipboard.writeText(installText); } catch { copied = false; }
-    status.textContent = `已应用到 ${accountLabel(account)}：${savedLocal ? "本地 skill 列表已保存" : "本地保存失败（空间不足）"}${groupCount ? `，同步到 ${groupCount} 个群聊共享技能` : ""}${groupFail ? `，${groupFail} 个群聊同步失败` : ""}，${copied ? "安装文本已复制，打开该账号粘贴发送即可" : "复制失败，请点 GitHub 打开仓库手动复制 SKILL.md"}。`;
+    status.textContent = `正在发送到 ${accountLabel(account)} …`;
+    const sent = await deps.callCommand("send_text_to_account", {
+      providerId, uuid, text: installText,
+    }).catch(() => false);
+    if (sent) closePanel();
+    status.textContent = sent
+      ? `已发送到 ${accountLabel(account)}，切过去就能看到；本地列表${savedLocal ? "已保存" : "保存失败"}${groupCount ? `，同步 ${groupCount} 个群聊` : ""}。`
+      : `发送到 ${accountLabel(account)} 失败：${copied ? "安装文本已复制，打开该账号粘贴发送" : "请点 GitHub 打开仓库手动复制 SKILL.md"}。`;
   } catch (err) {
     status.textContent = `应用失败：${err instanceof Error ? err.message : String(err)}`;
   }
