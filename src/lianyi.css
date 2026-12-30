@@ -253,3 +253,4 @@ body {
   .ly-queue-item { flex-wrap: wrap; }
   .ly-queue-item .ly-state { margin-left: 0; }
 }
+.ly-author { text-align: center; font-weight: 800; color: #0d9488; margin: 10px 0 4px; }
