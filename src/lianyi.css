@@ -213,7 +213,12 @@ body {
   border-color: rgba(13,148,136,.4) !important;
   background: linear-gradient(180deg, rgba(204,251,241,.92), rgba(240,253,250,.78)) !important;
 }
-.glass-topbar .lg-topbar-chip.active { color: #fff !important; }
+.glass-topbar .lg-topbar-chip.active {
+  color: #fff !important;
+  background: linear-gradient(135deg, #0d9488, #14b8a6 60%, #0ea5b7) !important;
+  border-color: transparent !important;
+}
+.glass-topbar .lg-topbar-chip.active svg { color: #fff !important; }
 .glass-topbar .lg-topbar-chip svg,
 .glass-topbar .glass-icon-pill svg,
 .glass-topbar .glass-seg-btn svg,
