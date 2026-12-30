@@ -12,7 +12,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' data: blob: musespace: http://musespace.localhost https:; object-src 'self' data: blob:; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost https://ipc.localhost http://tauri.localhost https://tauri.localhost https://api.github.com https://raw.githubusercontent.com https://translate.googleapis.com https://api.mymemory.translated.net https://edge.microsoft.com https://api.cognitive.microsofttranslator.com https://lingva.ml"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' data: blob: musespace: http://musespace.localhost https:; object-src 'self' data: blob:; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost https://ipc.localhost http://tauri.localhost https://tauri.localhost https://api.github.com https://raw.githubusercontent.com https://translate.googleapis.com https://api.mymemory.translated.net https://edge.microsoft.com https://api.cognitive.microsofttranslator.com https://lingva.ml https://data.jsdelivr.com"
     }
   },
   "bundle": {

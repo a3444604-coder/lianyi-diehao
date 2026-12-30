@@ -20,6 +20,7 @@ interface SkillRepo {
   html_url: string;
   default_branch: string;
   language: string | null;
+  topics?: string[];
   cn_name?: string;
   cn_desc?: string;
   cn_cat?: string;
@@ -218,6 +219,54 @@ async function ghSearch(q: string, perPage = 24): Promise<SkillRepo[]> {
   return data.items ?? [];
 }
 
+/* 只留真 skill：仓库里真有 SKILL.md 才算，工具/框架类滤掉。
+   用 jsDelivr 的文件树接口核查（免登录不限流），结果本地缓存 7 天。 */
+const SKILL_CHECK_KEY = "lianyi_skill_check";
+interface JsdelivrNode { name: string; files?: JsdelivrNode[] }
+function treeHasSkill(nodes: JsdelivrNode[] | undefined, depth: number): boolean {
+  if (!nodes || depth > 6) return false;
+  for (const n of nodes) {
+    if (/^skill\.md$/i.test(n.name)) return true;
+    if (n.files && treeHasSkill(n.files, depth + 1)) return true;
+  }
+  return false;
+}
+async function hasSkillFile(repo: SkillRepo): Promise<boolean | null> {
+  let cache: Record<string, { ok: boolean; at: number }> = {};
+  try { cache = JSON.parse(localStorage.getItem(SKILL_CHECK_KEY) || "{}"); } catch { cache = {}; }
+  const hit = cache[repo.full_name];
+  if (hit && Date.now() - hit.at < 7 * 24 * 3600 * 1000) return hit.ok;
+  try {
+    const branch = encodeURIComponent(repo.default_branch || "main");
+    const res = await fetchTimeout(
+      `https://data.jsdelivr.com/v1/packages/gh/${repo.full_name}@${branch}`, 8000);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { files?: JsdelivrNode[] };
+    const ok = treeHasSkill(data.files, 0);
+    cache[repo.full_name] = { ok, at: Date.now() };
+    const keys = Object.keys(cache);
+    if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete cache[k];
+    try { localStorage.setItem(SKILL_CHECK_KEY, JSON.stringify(cache)); } catch { /* 忽略 */ }
+    return ok;
+  } catch { return null; }
+}
+async function filterRealSkills(items: SkillRepo[]): Promise<SkillRepo[]> {
+  const keepNames = new Set([PINNED_SKILL.full_name, ...CURATED_SKILLS.map((c) => c.full_name)]);
+  const out: SkillRepo[] = [];
+  for (let i = 0; i < items.length; i += 10) {
+    const batch = items.slice(i, i + 10);
+    const checks = await Promise.all(batch.map(async (r) => {
+      if (keepNames.has(r.full_name) || r.cn_desc) return true;
+      const ok = await hasSkillFile(r);
+      if (ok !== null) return ok;
+      // 核查接口不通时退回文字判断：名字/简介/话题里带 skill 才留
+      return /skill/i.test(`${r.full_name} ${r.description ?? ""} ${(r.topics ?? []).join(" ")}`);
+    }));
+    batch.forEach((r, j) => { if (checks[j]) out.push(r); });
+  }
+  return out;
+}
+
 async function searchSkills(query: string): Promise<SkillRepo[]> {
   const raw = query.trim();
   let items: SkillRepo[] = [];
@@ -237,7 +286,7 @@ async function searchSkills(query: string): Promise<SkillRepo[]> {
       }
     }
     items.sort((a, b) => b.stargazers_count - a.stargazers_count);
-    items = items.slice(0, 30);
+    items = (await filterRealSkills(items.slice(0, 60))).slice(0, 30);
     // 内置中文推荐垫底补齐（去重），断网/限流时也有内容
     for (const c of CURATED_SKILLS) if (!seen.has(c.full_name)) items.push(c);
     if (!items.length) items = [...CURATED_SKILLS];
@@ -245,6 +294,7 @@ async function searchSkills(query: string): Promise<SkillRepo[]> {
     const en = translateQuery(raw);
     items = await ghSearch(`${en} skill in:name,description,readme`);
     if (!items.length && en !== raw) items = await ghSearch(`${raw} skill in:name,description,readme`);
+    items = await filterRealSkills(items);
     // 中文分类/关键词命中内置推荐时也带上
     for (const c of CURATED_SKILLS) {
       if ((c.cn_cat && raw.includes(c.cn_cat)) || (c.cn_desc && c.cn_desc.includes(raw))) {
