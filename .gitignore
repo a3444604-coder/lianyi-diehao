@@ -31,3 +31,13 @@ src-tauri/src/extensions_local/
 src-tauri/capabilities/extensions-local.json
 src-tauri/tauri.desktop.pro.conf.json
 src/extensions/local/
+
+# 舞蹈复刻 Pro 演示素材仅本地联调，不进公开仓
+public/dance-pro-demo/
+
+# Local demo media and private runtime
+/public/pro/
+/.env*.local
+*.sqlite*
+/paid-private/
+/muse-video-pro/

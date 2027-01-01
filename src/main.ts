@@ -45,6 +45,7 @@ if (typeof window !== "undefined") {
   });
 }
 import "./styles.css";
+import { checkRelease } from "./releaseCheck";
 import { initLianyiFeatures, isLianyiPanelOpen } from "./lianyi";
 import {
   attachLiquidLens,
@@ -7224,6 +7225,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
           <button class="lg-topbar-chip ${desktopTab === "pools" ? "active" : ""}" data-desktop-tab="pools" type="button">${tHtml("代理池")}</button>
+          <button id="check-update-btn" class="lg-topbar-chip ly-top-chip" type="button">检查更新</button>
           <button id="ly-top-skills" class="lg-topbar-chip ly-top-chip" type="button">${tHtml("Skill 大全")}</button>
           <button id="ly-top-batch" class="lg-topbar-chip ly-top-chip" type="button">${tHtml("批量邮箱")}</button>
           <button id="sync-btn" class="lg-topbar-chip" title="${tHtml("加密备份文件")}" type="button">${tHtml("备份")}</button>
@@ -10586,17 +10588,30 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     }
   }
   try {
-    const res = await invoke<UpdateCheckResult>("check_for_updates");
+    // Native stub supplies only the locally installed Cargo version.
+    const local = await invoke<UpdateCheckResult>("check_for_updates");
+    const res = await checkRelease(local.currentVersion);
     updateState.result = res;
     updateState.error = null;
     updateState.lastCheckedAt = Date.now();
     updateState.lastFailedAt = 0;
-    if (res.forceUpdateRequired && modal.kind !== "update") {
+    if (silent && res.hasUpdate) {
+      const announce = () => {
+        if (updateState.result !== res || modal.kind === "update") return;
+        if (document.hidden || modal.kind !== "none" || isLianyiPanelOpen() || busy) {
+          window.setTimeout(announce, 2000);
+          return;
+        }
+        void setModal({ kind: "update" });
+      };
+      announce();
+    } else if (res.forceUpdateRequired && modal.kind !== "update") {
       await setModal({ kind: "update" });
     }
   } catch (err) {
     updateState.lastFailedAt = Date.now();
-    if (!silent) {
+    if (!silent || modal.kind === "update") {
+      updateState.result = null;
       updateState.error = String(err);
     }
   } finally {
@@ -11156,7 +11171,7 @@ function renderUpdateModal(): string {
         ${res.size ? `<span class="update-size-label">${escapeHtml(formatBytes(res.size))}</span>` : ""}
       </div>
     `
-    : `<div class="modal-desc">${tHtml("正在连接 GitHub Releases 检查版本信息...")}</div>`;
+    : updateState.error ? "" : `<div class="modal-desc">${tHtml("正在连接 GitHub Releases 检查版本信息...")}</div>`;
 
   let bodyHtml = "";
   if (res?.forceUpdateRequired && res.minSupportedVersion) {
@@ -11198,9 +11213,9 @@ function renderUpdateModal(): string {
   } else if (res) {
     const noteText = res.releaseNotes.trim();
     if (hasUpdate) {
-      bodyHtml += `<div class="update-notes">${escapeHtml(noteText || t("包含稳定性改进与问题修复。"))}</div>`;
+      bodyHtml += `<h3>更新公告</h3><div class="update-notes" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto">${escapeHtml(noteText || t("包含稳定性改进与问题修复。"))}</div>`;
       if (!res.downloadUrl) {
-        bodyHtml += `<div class="modal-desc">${tHtml("当前发布尚未包含本平台自动安装包，请点击「发布页」手动下载。")}</div>`;
+        bodyHtml += `<div class="modal-desc">${tHtml("请前往发布页选择适用版本。软件不会自动安装。")}</div>`;
       }
     } else {
       bodyHtml += `<div class="modal-desc">${escapeHtml(noteText || t("当前已是最新版本。"))}</div>`;
@@ -17177,11 +17192,15 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
             })()}
             <span class="me-cell-arrow">›</span>
           </button>
+          <button id="check-update-btn" class="me-cell" type="button">
+            <span class="me-cell-icon">↑</span><span class="me-cell-main">
+            <span class="me-cell-label">检查软件更新</span><span class="me-cell-sub">查看叠号正式版与更新公告</span></span>
+            <span class="me-cell-arrow">›</span></button>
           <button id="ly-me-skills" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_TEMPLATE}</span>
             <span class="me-cell-main">
               <span class="me-cell-label">${tHtml("Skill 大全")}</span>
-              <span class="me-cell-sub">${tHtml("搜索开源 skill，一键应用到账号")}</span>
+              <span class="me-cell-sub">${tHtml("开源推荐、精品付费与我的已购")}</span>
             </span>
             <span class="me-cell-arrow">›</span>
           </button>
