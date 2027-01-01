@@ -1,6 +1,7 @@
 // 涟漪自有功能：Skill 大全（GitHub 开源 skill 搜索 + 一键应用到账号）、
 // 半自动批量邮箱导入（依次打开登录页，验证码由用户自己填，不自动提取）。
 import "./lianyi.css";
+import { mountPro } from "./paidStudio";
 import type { AccountRecord, GroupChatRecord, ManagerSnapshot, ProviderInfo } from "./types";
 
 export interface LianyiDeps {
@@ -87,6 +88,7 @@ export function isLianyiPanelOpen(): boolean { return panel !== null; }
 
 function closePanel(): void {
   if (!panel) return;
+  panel.querySelectorAll("video").forEach((v) => v.pause());
   panel.remove(); panel = null;
   deps.onPanelChange?.(false);
 }
@@ -422,7 +424,7 @@ async function applySkill(repo: SkillRepo, accountKey: string, status: HTMLEleme
 }
 
 function openSkillHub(): void {
-  const body = openPanel("Skill 大全", "搜索 GitHub 开源 skill，一键应用到账号");
+  const body = openPanel("Skill 大全", "开源工具与创作工作台");
   const accs = accounts();
   body.innerHTML = `
     <div class="ly-target-row">
@@ -531,6 +533,9 @@ function openSkillHub(): void {
   body.querySelector("#ly-skill-q")?.addEventListener("keydown", (e) => {
     if ((e as KeyboardEvent).key === "Enter") void run();
   });
+  mountPro(body, () => accounts().filter(a => a.providerId === "muse").map(a => ({id:a.uuid,label:accountLabel(a)})),
+    (uuid, text) => deps.callCommand("send_text_to_account", {providerId:"muse",uuid,text}),
+    url => { if (deps.openExternal) void deps.openExternal(url); else window.open(url,"_blank","noopener"); });
   void run();
 }
 
