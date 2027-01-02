@@ -28,7 +28,7 @@ export function designer(
 <div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
     <div class="ly-row"><button data-id="save">保存本机版本</button><button data-id="delete">删除选中版本</button></div>
     <details open><summary>01　面部特征</summary><div class="cf-grid"></div></details>
-    <details><summary>02　身材比例</summary><small>全身照估算可见轮廓。围度为造型百分比，宽松服装、遮挡会影响结果，绝对身高需手填。</small><div class="cf-grid"></div></details>
+    <details open><summary>02　身材比例</summary><small>全身照估算可见轮廓。围度为造型百分比，宽松服装、遮挡会影响结果，绝对身高需手填。</small><div class="cf-grid"></div></details>
     <label><input type="checkbox" data-id="lock"> 固定脸部和身材，只修改造型</label>
     <details open><summary>03　发型、妆容与服饰</summary><div class="cf-grid"></div></details>
     <label>剧情场景与情绪<input data-id="scene" class="ly-input" maxlength="120" placeholder="例如都市晚宴，听到秘密后回眸"></label>
@@ -122,10 +122,11 @@ export function designer(
       ]),
     );
   const lock = () => {
+    // 锁定只约束生图指令，不禁用滑杆，用户随时可微调身材与面部
     for (const grid of [grids[0], grids[1]])
       grid
         .querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")
-        .forEach((n) => (n.disabled = get("lock").checked));
+        .forEach((n) => (n.disabled = false));
   };
   get("lock").onchange = lock;
   const shots = [
