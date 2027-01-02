@@ -22,7 +22,7 @@ export function designer(
 <section class="cf-settings">
 <div class="ly-row"><button data-id="new">＋ 新建角色</button><button data-id="existing">选择现有角色调整</button></div>
 <div class="cf-loop"><b>Muse 定妆</b><div class="ly-row"><select class="ly-select" data-id="account"></select><select class="ly-select" data-id="target"><option value="face">正脸</option><option value="body">全身</option><option value="left">左侧</option><option value="right">右侧</option><option value="all">四视图 · 依次生成</option></select></div>
-<div class="ly-row"><button class="ly-btn" data-id="go">生成并回填</button><button data-id="stop" hidden>停止后续任务</button></div>
+<p role="status" class="cf-status2"></p><div class="ly-row"><button class="ly-btn" data-id="go">生成并回填</button><button data-id="stop" hidden>停止后续任务</button></div>
 <small>确认后可能消耗额度。每张回图保存为新版本，原图留存。微调显示在三维模型上，再生成可更新照片。</small></div>
 <b>本机参照图</b><p>点击、拖入或聚焦后粘贴。只存本机，确认发送才附给 Muse。</p><div class="cf-refs"></div>
 <div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
@@ -47,8 +47,11 @@ export function designer(
   const view = host.querySelector<HTMLElement>(".cf-view")!,
     prompt = host.querySelector<HTMLElement>(".cf-prompt")!,
     task = host.querySelector("textarea")!;
-  const status = (v: string) =>
-    (host.querySelector(".cf-status")!.textContent = v);
+  const status = (v: string) => {
+    host.querySelector(".cf-status")!.textContent = v;
+    const s2 = host.querySelector(".cf-status2");
+    if (s2) s2.textContent = v;
+  };
   const fields: Record<string, HTMLInputElement | HTMLSelectElement> = {};
   const grids = host.querySelectorAll(".cf-grid");
   const defaults: Spec = {};
@@ -142,6 +145,7 @@ export function designer(
   shots.forEach((s, i) => sel("shot").add(new Option(s, String(i))));
   sel("account").add(new Option("选择 Muse 账号", ""));
   accounts().forEach((a) => sel("account").add(new Option(a.label, a.id)));
+  if (accounts().length === 1) sel("account").value = accounts()[0].id;
   const engine = live(view),
     urls = new Map<string, string>();
   type Entry = {
@@ -193,7 +197,7 @@ export function designer(
       try {
         await fn();
       } catch (e) {
-        status(String(e) + "，可重试");
+        status(String(e) + "，可重试"); alert(String(e));
       } finally {
         get(id).disabled = false;
       }
