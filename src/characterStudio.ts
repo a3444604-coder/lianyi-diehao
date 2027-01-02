@@ -600,7 +600,10 @@ export function designer(
     if (!a) throw Error("请先选择 Muse 账号");
     const target = sel("target").value,
       keys = Object.keys(labels);
-    const queue = target === "all" ? keys : [target];
+    let queue = target === "all" ? keys : [target];
+    // 四视图中断后再次生成：从第一个缺失角度续跑，不重复生成已有角度
+    if (target === "all" && keys.some((k) => refs[k]) && keys.some((k) => !refs[k]))
+      queue = keys.filter((k) => !refs[k]);
     if (!refs.face && queue[0] !== "face") throw Error("请先生成或载入正脸");
     const initial = keys
       .filter((k) => refs[k])
