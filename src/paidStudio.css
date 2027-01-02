@@ -345,3 +345,63 @@
   border-radius: 14px;
   touch-action: none;
 }
+.cf-loop {
+  padding: 14px 16px;
+  background: #48b6ac10;
+  border: 1px solid #48b6ac44;
+  border-radius: 16px;
+  margin: 14px 0;
+}
+.cf-loop .ly-row,
+.cf-stage .ly-row {
+  margin: 8px 0;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cf-loop select,
+.cf-stage select {
+  max-width: 46%;
+  min-width: 0;
+}
+.cf-stage select {
+  color: #162b3c;
+  background: #e7f0f5;
+}
+.cf-proof:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.cf-proof figure {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  text-align: center;
+}
+.cf-proof img {
+  height: 118px;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #09192766;
+}
+.cf-proof figcaption {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-stage:has(.cf-proof:not([hidden])) .cf-view {
+  height: clamp(240px, 41vh, 490px);
+}
+.cf-stage {
+  max-height: 90vh;
+  overflow: auto;
+}
+.cf-stage .cf-status {
+  position: sticky;
+  bottom: 0;
+  background: #172637;
+  padding: 7px;
+  border-radius: 8px;
+}

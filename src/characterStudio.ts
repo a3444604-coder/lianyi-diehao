@@ -1,3 +1,4 @@
+import { generate } from "./studioMuse";
 import { decode, fit, live, type Fit } from "./liveModel";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 type Spec = Record<string, string | number>;
@@ -12,25 +13,33 @@ export function designer(
   useStyle: (s: string, refs: Record<string, File>) => void,
 ) {
   host.innerHTML = `<div class="cf-wrap"><div class="cf-stage"><div class="cf-view"></div>
+<div class="ly-row cf-views"><button data-id="multi">四视联动</button><button data-id="front">正面</button><button data-id="left">左侧</button><button data-id="right">右侧</button><button data-id="back">背面</button></div>
+<div class="cf-proof" hidden><figure><img alt="当前参照"><figcaption>当前参照 · 原图</figcaption></figure><figure hidden><img alt="对比版本"><figcaption>对比版本</figcaption></figure></div>
+<div class="ly-row"><select class="ly-select" data-id="angle"></select><select class="ly-select" data-id="compare"></select></div>
 <div class="ly-row"><button data-id="face">面部</button><button data-id="full">全身</button><button data-id="glb">导出 GLB</button><button data-id="json">参数 JSON</button></div>
 <small>拖动旋转 · 滚轮缩放 · 本机比例预览</small>
 <p role="status" class="cf-status"></p></div>
-<section class="cf-settings"><b>本机参照图</b><p>点击、拖入或聚焦后粘贴。只存本机，确认发送才附给 Muse。</p><div class="cf-refs"></div>
+<section class="cf-settings">
+<div class="ly-row"><button data-id="new">＋ 新建角色</button><button data-id="existing">选择现有角色调整</button></div>
+<div class="cf-loop"><b>Muse 定妆</b><div class="ly-row"><select class="ly-select" data-id="account"></select><select class="ly-select" data-id="target"><option value="face">正脸</option><option value="body">全身</option><option value="left">左侧</option><option value="right">右侧</option><option value="all">四视图 · 依次生成</option></select></div>
+<div class="ly-row"><button class="ly-btn" data-id="go">生成并回填</button><button data-id="stop" hidden>停止后续任务</button></div>
+<small>确认后可能消耗额度。每张回图保存为新版本，原图留存。微调显示在三维模型上，再生成可更新照片。</small></div>
+<b>本机参照图</b><p>点击、拖入或聚焦后粘贴。只存本机，确认发送才附给 Muse。</p><div class="cf-refs"></div>
 <div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
     <div class="ly-row"><button data-id="save">保存本机版本</button><button data-id="delete">删除选中版本</button></div>
     <details open><summary>01　面部特征</summary><div class="cf-grid"></div></details>
-    <details><summary>02　身材比例</summary><div class="cf-grid"></div></details>
+    <details><summary>02　身材比例</summary><small>全身照估算可见轮廓。围度为造型百分比，宽松服装、遮挡会影响结果，绝对身高需手填。</small><div class="cf-grid"></div></details>
     <label><input type="checkbox" data-id="lock"> 固定脸部和身材，只修改造型</label>
     <details open><summary>03　发型、妆容与服饰</summary><div class="cf-grid"></div></details>
     <label>剧情场景与情绪<input data-id="scene" class="ly-input" maxlength="120" placeholder="例如都市晚宴，听到秘密后回眸"></label>
     <label>生图细节（只影响 Muse 文本）<input class="ly-input" data-id="detail" placeholder="如空气刘海、金色耳环、牛仔外套" maxlength="160"></label>
     <button class="ly-btn" data-id="build">获取授权生图指令</button>
-    <small>仅请求授权和生成模板。仅主动保存的设计保留在本机。</small>
+    <small>仅请求授权和生成模板。生成回图自动另存。</small>
     </section></div>
     
-    <section class="cf-prompt" hidden><h3>制作角色参考图</h3><div class="ly-row"><select class="ly-select" data-id="shot"></select><select class="ly-select" data-id="account"></select></div>
+    <section class="cf-prompt" hidden><h3>制作角色参考图</h3><div class="ly-row"><select class="ly-select" data-id="shot"></select></div>
     <textarea rows="5" class="ly-textarea"></textarea><div class="ly-row"><button class="ly-btn" data-id="send">确认附件并发送至 Muse</button><button data-id="use">将造型用于视频复刻</button></div>
-    <small>附图和文字将发至所选账号。生成后在下方导入主图、侧照和全身照，保存到本机角色库。</small></section>`;
+    <small>附图和文字将发至所选账号。自定义指令只发送。使用顶部「生成并回填」可自动接图。</small></section>`;
   const get = (k: string) =>
     host.querySelector<HTMLInputElement>('[data-id="' + k + '"]')!;
   const sel = (k: string) =>
@@ -91,6 +100,15 @@ export function designer(
   field(1, "waist", "腰宽", [80, 120, 100]);
   field(1, "hip", "髋宽", [85, 120, 100]);
   field(1, "leg", "腿长", [90, 108, 100]);
+  for (const [k, n] of Object.entries({
+    chest: "胸围",
+    waistSize: "腰围",
+    seat: "臀围",
+    thigh: "大腿粗细",
+    calf: "小腿粗细",
+    arm: "手臂粗细",
+  }))
+    field(1, k, n, [72, 128, 100]);
   field(2, "hair", "发型", ["短发", "齐肩发", "高丸子头", "长发"]);
   field(2, "hairColor", "发色", "#342634");
   field(2, "makeup", "妆容", ["素颜", "暖桃妆", "玫瑰妆"]);
@@ -180,12 +198,46 @@ export function designer(
       }
     };
   }
+  let compareUrl = "",
+    run = 0,
+    working = false;
+  const proof = host.querySelector<HTMLElement>(".cf-proof")!;
+  function showProof() {
+    const k = sel("angle").value,
+      prev = entries[Number(sel("compare").value)];
+    const old = prev?.refs?.[k] || prev?.thumb;
+    if (compareUrl) URL.revokeObjectURL(compareUrl);
+    const imgs = proof.querySelectorAll("img");
+    proof.hidden = !refs[k] && !old;
+    imgs[0].parentElement!.hidden = !refs[k];
+    imgs[1].parentElement!.hidden = !old;
+    if (refs[k]) imgs[0].src = urls.get(k)!;
+    if (old) {
+      compareUrl = URL.createObjectURL(old);
+      imgs[1].src = compareUrl;
+      imgs[1].nextElementSibling!.textContent =
+        prev.name + (prev.refs?.[k] ? "" : " · 模型");
+    }
+  }
+  sel("compare").onchange = showProof;
+  function angle(k: string) {
+    sel("angle").value = k;
+    if (!working) sel("target").value = k;
+    engine.focus(k === "face", k === "left" ? 0.76 : k === "right" ? -0.76 : 0);
+    showProof();
+  }
+  sel("angle").onchange = () => angle(sel("angle").value);
+  get("multi").onclick = () => engine.multi();
+  get("front").onclick = () => angle("body");
+  get("left").onclick = () => angle("left");
+  get("right").onclick = () => angle("right");
+  get("back").onclick = () => engine.focus(false, Math.PI);
   function refresh() {
     engine.update(read(), format.value === "drama");
     prompt.hidden = true;
   }
   function modify() {
-    status("已修改");
+    if (!working) status("已修改");
     if (dirty) return;
     dirty = true;
     requestAnimationFrame(() => {
@@ -196,8 +248,8 @@ export function designer(
   for (const f of [...Object.values(fields), get("detail"), get("scene")])
     f.addEventListener("input", modify);
   host.addEventListener("stylechange", modify);
-  get("face").onclick = () => engine.focus(true);
-  get("full").onclick = () => engine.focus(false);
+  get("face").onclick = () => angle("face");
+  get("full").onclick = () => angle("body");
   function apply(spec: Spec) {
     for (const [k, val] of Object.entries(spec)) {
       const field = fields[k];
@@ -221,7 +273,9 @@ export function designer(
       }
     }
   }
-  async function loadRef(k: string, file?: File) {
+  async function loadRef(k: string, file?: File, auto = false) {
+    if (working && !auto) return;
+    if (auto && !file) throw Error("缺少回图");
     if (!file) return;
     const id = ++sequence;
     status("本机识别中…");
@@ -236,7 +290,10 @@ export function designer(
         k === "face" || k === "body"
           ? await timeout(fit(c, k === "body"))
           : null;
-      if (id !== sequence || closed) return;
+      if (id !== sequence || closed) {
+        if (auto) throw Error("本轮已停止");
+        return;
+      }
       refs[k] = file;
       if (k === "face" && info) {
         measured = info;
@@ -246,12 +303,14 @@ export function designer(
       if (info) apply(info.params);
       thumbs();
       refresh();
+      angle(k);
       status(
         info
           ? "已估算 · 请核对比例和颜色，锁定项保持原值"
-          : "侧照已附入，只用于生成参考",
+          : "已附侧照 · 模型使用统一参数",
       );
     } catch (e) {
+      if (auto) throw e;
       if (id === sequence) status(String(e) + "，请重新选择。");
     }
   }
@@ -262,6 +321,7 @@ export function designer(
     right: "右侧",
   };
   for (const [k, label] of Object.entries(labels)) {
+    sel("angle").add(new Option(label + "参照", k));
     const b = document.createElement("button"),
       input = document.createElement("input"),
       clear = document.createElement("button"),
@@ -279,6 +339,7 @@ export function designer(
         engine.photo();
       }
       thumbs();
+      showProof();
       modify();
     };
     b.onclick = () => input.click();
@@ -316,6 +377,11 @@ export function designer(
       ),
     );
     sel("saved").value = String(index);
+    const compare = sel("compare");
+    compare.replaceChildren(new Option("选择版本对比", "-1"));
+    entries.forEach((e, i) => compare.add(new Option(e.name, String(i))));
+    if (index > 0) compare.value = String(index - 1);
+    showProof();
   }
   const ready = db.then(
     (d) =>
@@ -371,12 +437,29 @@ export function designer(
     lock();
     refresh();
     engine.focus(false);
+    sel("angle").value = "face";
+    sel("target").value = "face";
+    showProof();
     status(e ? "版本已恢复" : "新设计");
   }
   sel("saved").onchange = () => void restore().catch((e) => status(String(e)));
-  action("save", async () => {
+  action("new", async () => {
+    await ready;
+    sel("saved").value = "-1";
+    await restore();
+  });
+  action("existing", async () => {
+    await ready;
+    if (!entries.length) throw Error("本机暂无已保存角色");
+    if (sel("saved").value === "-1")
+      sel("saved").value = String(entries.length - 1);
+    await restore();
+    sel("saved").focus();
+  });
+  async function saveVersion(name?: string) {
     await ready;
     const entry = current();
+    if (name) entry.name = name;
     if (!entry.name) throw Error("请填写版本名");
     refresh();
     const snapshot = { ...entry, refs: { ...refs }, fit: measured };
@@ -386,7 +469,8 @@ export function designer(
     await write([...entries, { ...snapshot, thumb }]);
     menu(entries.length - 1);
     status("已保存到本机");
-  });
+  }
+  action("save", () => saveVersion());
   action("delete", async () => {
     const i = Number(sel("saved").value);
     if (i < 0 || !confirm("删除本机选中版本？")) return status("已取消");
@@ -428,7 +512,9 @@ export function designer(
     Object.entries(read())
       .map(
         ([k, v]) =>
-          fields[k].parentElement?.firstChild?.textContent + String(v),
+          fields[k].parentElement?.firstChild?.textContent +
+          String(v) +
+          (fields[k].type === "range" ? (k === "height" ? "厘米" : "%") : ""),
       )
       .join("，");
   const update = () => {
@@ -488,9 +574,150 @@ export function designer(
         : "请核对发送状态",
     );
   });
+  const stop = () => {
+    run++;
+    sequence++;
+    status("已停止后续提交。已送出的任务可能仍会计费，请在 Muse 核对。");
+  };
+  get("stop").onclick = stop;
+  function busy(on: boolean) {
+    working = on;
+    get("stop").hidden = !on;
+    format.disabled = on;
+    for (const el of host.querySelectorAll<HTMLElement>(
+      ".cf-settings > :not(.cf-loop), .cf-loop select,.cf-prompt,[data-id=glb],[data-id=json]",
+    ))
+      el.inert = on;
+  }
+  action("go", async () => {
+    if (working) return;
+    const a = accounts().find((item) => item.id === sel("account").value);
+    if (!a) throw Error("请先选择 Muse 账号");
+    const target = sel("target").value,
+      keys = Object.keys(labels);
+    const queue = target === "all" ? keys : [target];
+    if (!refs.face && queue[0] !== "face") throw Error("请先生成或载入正脸");
+    const initial = keys
+      .filter((k) => refs[k])
+      .map((k) => labels[k] + " · " + refs[k].name);
+    if (
+      !confirm(
+        [
+          "向 " +
+            a.label +
+            " 发送 " +
+            queue.length +
+            " 次生图请求，可能消耗额度。",
+          queue.map((k) => labels[k]).join(" → "),
+          "附图：" + (initial.join("、") || "无"),
+          queue.length > 1
+            ? "后续每张会附上前面新生成的参考图，替换对应旧图。"
+            : "",
+          "参照图会进入该账号会话，适用其同步设置。确认继续？",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      )
+    )
+      return status("已取消，未提交");
+    sequence++;
+    busy(true);
+    const token = ++run,
+      alive = () => token === run && !closed && host.isConnected;
+    const name =
+      get("name")
+        .value.trim()
+        .replace(/ · (正脸|全身|左侧|右侧) #\d+$/, "") ||
+      "角色 " + new Date().toLocaleTimeString();
+    get("name").value = name;
+    try {
+      await timeout(ready);
+      if (Object.keys(refs).length && sel("saved").value === "-1")
+        await timeout(saveVersion(name + " · 初始"));
+      for (const [i, k] of queue.entries()) {
+        if (!alive()) return;
+        const progress = (s: string) => {
+          if (alive())
+            status(i + 1 + "/" + queue.length + " · " + labels[k] + " · " + s);
+        };
+        progress("核验授权");
+        const info = await permit();
+        if (!alive()) return;
+        if (!info.character) throw Error("请检查授权服务版本");
+        const attached = keys.filter((key) => refs[key]);
+        const text = [
+          info.character,
+          direction(),
+          "请直接生成且只返回一张独立图片，不要拼图或文字。",
+          k === "face" && refs.face
+            ? "同一人物正面平视半身定妆照"
+            : shots[keys.indexOf(k)],
+          attached.length
+            ? "附件顺序：" +
+              attached.map((x) => labels[x]).join("、") +
+              "。严格沿用同一人物身份，造型按本轮参数。"
+            : "按以下参数新建原创成年角色。",
+          get("lock").checked
+            ? "固定脸部和身材，保持原比例，只改造型。"
+            : "依据参数调整形象。",
+          "百分比为相对标准比例，100% 为基准。" + description(),
+          get("scene").value,
+          get("detail").value,
+        ]
+          .join("\n")
+          .trim();
+        progress("提交中");
+        const file = await timeout(
+          generate(
+            a.id,
+            text,
+            attached.map((key) => refs[key]),
+            alive,
+            progress,
+          ),
+          600000,
+        );
+        if (!alive()) return;
+        let failure = "";
+        try {
+          await loadRef(k, file, true);
+        } catch (e) {
+          if (!alive()) return;
+          await timeout(decode(file));
+          if (!alive()) return;
+          failure = String(e);
+          if (k === "face") {
+            measured = undefined;
+            engine.photo();
+          }
+          refs[k] = file;
+          thumbs();
+          refresh();
+          angle(k);
+        }
+        if (!alive()) return;
+        await timeout(
+          saveVersion(name + " · " + labels[k] + " #" + (entries.length + 1)),
+        );
+        if (failure)
+          throw Error("回图已保存，参数未回填，已停止后续任务。" + failure);
+      }
+      if (alive() && queue.length === 4) engine.multi();
+      if (alive())
+        status("已回填并保存 " + queue.length + " 张 · 可微调后再次生成");
+    } catch (e) {
+      if (alive()) status(String(e) + "。已停止后续提交，重试前先核对会话。");
+    } finally {
+      run++;
+      busy(false);
+    }
+  });
+
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       closed = true;
+      run++;
+      if (compareUrl) URL.revokeObjectURL(compareUrl);
       observer.disconnect();
       engine.dispose();
       urls.forEach((u) => URL.revokeObjectURL(u));

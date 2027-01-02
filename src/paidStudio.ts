@@ -99,7 +99,7 @@ export function mountPro(
   <div class="ps-main"><button class="ps-link" id="ps-tease">光影工作室 Pro　·　${media.length ? "看 17 秒演示" : "了解功能"}　→</button>
   <section id="ps-shop" hidden><div class="ps-hero">
   <div class="ps-reel"><video controls playsinline preload="metadata"></video><p id="ps-empty">演示待配置</p><button id="ps-retry" hidden>重新加载</button><div id="ps-cases"></div></div>
-  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.2 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
+  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.3 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
   <p>一张 CDK，开通全部付费功能。两个工作台共用角色库。</p>
   <div class="cf-products"><button id="ps-avatar-card"><b>角色工坊 Pro</b>真人摄影与仿真人漫剧，自定义五官、体型和妆发。<br>去创作 →</button><button id="ps-video-card"><b>视频复刻 Pro</b>逐帧分析动作，制作定妆参考，复核与增强成片。<br>去复刻 →</button></div>
   <p id="ps-terms"></p><strong id="ps-price"></strong>
