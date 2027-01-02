@@ -75,6 +75,7 @@ async function call(
     method: "POST",
     headers,
     body: data instanceof FormData ? data : JSON.stringify(data),
+    signal: AbortSignal.timeout(20000),
     redirect: "error",
   });
   if (!r.ok)
@@ -98,7 +99,7 @@ export function mountPro(
   <div class="ps-main"><button class="ps-link" id="ps-tease">光影工作室 Pro　·　${media.length ? "看 17 秒演示" : "了解功能"}　→</button>
   <section id="ps-shop" hidden><div class="ps-hero">
   <div class="ps-reel"><video controls playsinline preload="metadata"></video><p id="ps-empty">演示待配置</p><button id="ps-retry" hidden>重新加载</button><div id="ps-cases"></div></div>
-  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.1 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
+  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.2 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
   <p>一张 CDK，开通全部付费功能。两个工作台共用角色库。</p>
   <div class="cf-products"><button id="ps-avatar-card"><b>角色工坊 Pro</b>真人摄影与仿真人漫剧，自定义五官、体型和妆发。<br>去创作 →</button><button id="ps-video-card"><b>视频复刻 Pro</b>逐帧分析动作，制作定妆参考，复核与增强成片。<br>去复刻 →</button></div>
   <p id="ps-terms"></p><strong id="ps-price"></strong>
@@ -110,7 +111,7 @@ export function mountPro(
   <div class="ly-row"><input class="ly-input" type="password" id="ps-user" placeholder="请输入全功能 CDK" autocomplete="off">
   <details id="ps-legacy"><summary>使用旧版凭证</summary>上方填写原买家凭证，下方填写原激活码。
   <input class="ly-input" type="password" id="ps-code" placeholder="仅旧版首次使用填写激活码" autocomplete="off"></details></div>
-  <div class="ly-row"><button class="ly-btn" id="ps-enter">激活 / 恢复购买</button></div></div>
+  <div class="ly-row"><button class="ly-btn" id="ps-enter">激活 / 恢复购买</button><button class="ly-btn ghost" id="ps-offline">离线试用角色工坊</button></div></div>
   <div hidden id="ps-owned"><p id="ps-info"></p><div class="ly-row"><button class="ly-btn" id="ps-design">角色工坊 Pro</button><button class="ly-btn" id="ps-go">视频复刻 Pro</button><button class="ly-btn ghost" id="ps-check">检查更新</button><button class="ly-btn ghost" id="ps-release">解绑设备</button><button class="ly-btn ghost" id="ps-exit">退出购买身份</button></div></div>
   <div id="ps-work"></div><p role="status" aria-live="polite" id="ps-msg"></p></div></section></div>`;
   body.append(free);
@@ -285,10 +286,14 @@ export function mountPro(
     const r = await (await call("/status", secret, {})).json();
     if (serial === rev) msg("服务可用版本 v" + r.version);
   });
+  el("offline").onclick = () => el("design").click();
   for (const action of ["design", "go"])
     bind(action, async () => {
       const rev = serial;
-      const info = await (await call("/status", secret, {})).json();
+      const guest = action === "design" && !secret;
+      const info = guest
+        ? { features: ["avatar"], order: "local-guest" }
+        : await (await call("/status", secret, {})).json();
       if (serial !== rev) return;
       clean();
       msg("");
@@ -296,7 +301,7 @@ export function mountPro(
         `<hr><div class="ly-row"><b>角色风格</b><select id="ps-format" class="ly-select"><option value="photo">写实真人 · 摄影</option><option value="drama">仿真人漫剧 · 竖屏短剧</option></select><small>切换会清除当前未保存的参考图，保留设计参数。</small></div><section id="ps-creator" hidden></section><section id="ps-video"><h2>视频复刻 Pro</h2><p>每次从当前素材开始。请上传单人单镜头，最长 30 秒，提交总计不超过 90 MB。</p>
     </section><details id="ps-library"></details><div class="ps-files" id="ps-files"></div><section id="ps-tools"><label><input type="checkbox" id="ps-upper"> 半身舞蹈</label>
     <div class="ly-row"><input class="ly-input" id="ps-scene" maxlength="300" placeholder="场景、光线、镜头方向"><input class="ly-input" id="ps-clothes" maxlength="300" placeholder="服装、配饰、妆发"></div>
-    <p><label><input type="checkbox" id="ps-ok"> 同意本次将选择的素材发送到私有服务做建模、动捕或复核。任务结束清理临时素材，保留订单与任务状态。</label></p>
+    <p><label><input type="checkbox" id="ps-ok"> 在本机处理素材。联网仅核验授权与获取任务参数，不上传照片和视频。</label></p>
     <div class="ly-row"><button class="ly-btn" id="ps-plan">分析并建模</button><button class="ly-btn ghost" id="ps-look">先检查定妆图</button><button class="ly-btn ghost" id="ps-review">复核导入成片</button><button class="ly-btn ghost" id="ps-finish">增强并导出</button></div>
     <div id="ps-output"></div></section>`;
       const files = new Map<string, File>(),
@@ -343,13 +348,67 @@ export function mountPro(
         };
       }
       const format = el<HTMLSelectElement>("format");
-      const direction = () =>
-        format.value === "drama"
-          ? "国产竖屏仿真人 AI 漫剧，真实成年骨相，精致三维写实质感，细腻发丝、克制眼神戏和电影层次布光，保持人物与服饰连续，避免平面日漫、卡通和玩偶感。"
-          : "真实人物摄影，原生皮肤纹理、自然发丝、真实镜头透视和克制表情，保持角色身份。";
+      let styles: Record<string, string> = {};
+      const direction = () => styles[format.value] || "";
+      async function permit(mode: string) {
+        if (!secret) throw Error("请先激活。离线可预览并保存。");
+        const ticket = await (
+          await call("/studio/policy", secret, { mode })
+        ).json();
+        const policy = JSON.parse(
+          new TextDecoder().decode(
+            Uint8Array.from(atob(ticket.payload), (c) => c.charCodeAt(0)),
+          ),
+        );
+        if (
+          policy.mode !== mode ||
+          policy.order !== info.order ||
+          policy.exp * 1000 <= Date.now()
+        )
+          throw Error("授权不匹配或已过期");
+        styles = policy.styles;
+        return { ticket, policy };
+      }
+      async function sendWithPhotos(
+        id: string,
+        text: string,
+        files: File[],
+        active: number,
+        valid = () => true,
+      ) {
+        await call("/status", secret, {});
+        if (serial !== active || !valid()) return false;
+        if (!files.length) return send(id, text);
+        const attachments = await Promise.all(
+          files.map(async (file) => {
+            const dataBase64 = await new Promise<string>((ok, no) => {
+              const reader = new FileReader();
+              reader.onload = () => ok(String(reader.result).split(",")[1]);
+              reader.onerror = () => no(reader.error);
+              reader.readAsDataURL(file);
+            });
+            return {
+              name: file.name,
+              mimeType: file.type,
+              dataBase64,
+              size: file.size,
+            };
+          }),
+        );
+        if (serial !== active || !valid()) return false;
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("send_direct_message", {
+          providerId: "muse",
+          uuid: id,
+          content: text,
+          attachments,
+        });
+        return true;
+      }
       function library() {
         const next = document.createElement("details");
         next.id = "ps-library";
+        next.hidden = el("library").hidden;
         el("library").replaceWith(next);
         void roleLibrary(
           next,
@@ -382,12 +441,16 @@ export function mountPro(
         );
       };
       if (action === "design") {
-        el("tools").hidden = el("video").hidden = true;
+        el("files").hidden =
+          el("library").hidden =
+          el("tools").hidden =
+          el("video").hidden =
+            true;
         el("creator").hidden = false;
         const active = serial,
           container = el("creator");
         if (!info.features?.includes("avatar")) {
-          msg("请先升级私有服务至 3.1。原视频功能仍可用。");
+          msg("当前授权缺少角色工坊权限，请检查 3.2 授权服务。");
           return;
         }
         try {
@@ -399,20 +462,35 @@ export function mountPro(
             direction,
             info.order,
             accounts,
-            (f) => call("/job/avatar", secret, f),
-            async (id, text) => {
-              await call("/status", secret, {});
-              if (serial !== active) return false;
-              return send(id, text);
+            () => {
+              if (!secret || serial !== active)
+                throw Error("离线可预览和本地保存，导出与发送需先激活");
+              return permit("avatar").then((x) => Response.json(x.policy));
             },
-            (style) => {
-              el("tools").hidden = el("video").hidden = false;
+            (id, text, files) => sendWithPhotos(id, text, files, active),
+            (style, refs) => {
+              if (guest) {
+                msg("请先登录以使用视频复刻");
+                return;
+              }
+              el("files").hidden =
+                el("library").hidden =
+                el("tools").hidden =
+                el("video").hidden =
+                  false;
               for (const label of el("files").querySelectorAll("label"))
                 label.hidden = false;
+              for (const key of ["face", "body", "left", "right", "look"]) {
+                const input = inputs.get(key + ".jpg")!;
+                const transfer = new DataTransfer();
+                if (refs[key]) transfer.items.add(refs[key]);
+                input.files = transfer.files;
+                input.dispatchEvent(new Event("change"));
+              }
               el<HTMLInputElement>("clothes").value = style;
               el("clothes").dispatchEvent(new Event("input"));
               el("video").scrollIntoView({ block: "start" });
-              msg("造型已带入。请导入或选用已确认的角色照与原片。");
+              msg("已同步造型和参照图。请核对角色照，重新选择定妆图与原片。");
             },
           );
         } catch (e) {
@@ -434,7 +512,6 @@ export function mountPro(
             version = revision;
           if (!el<HTMLInputElement>("ok").checked)
             throw Error("请先确认本次素材处理范围");
-          const f = new FormData();
           const keys =
             mode === "look"
               ? ["face.jpg", "look.jpg"]
@@ -451,16 +528,69 @@ export function mountPro(
             for (const k of ["body.jpg", "left.jpg", "right.jpg"])
               if (files.has(k) && !(mode === "look" && k === "body.jpg"))
                 keys.push(k);
-          if (mode === "plan" || mode === "review")
-            for (const k of ["scene", "clothes"])
-              f.append(k, el<HTMLInputElement>(k).value);
-          for (const k of keys) f.append(k, files.get(k)!);
-          f.append("upper", el<HTMLInputElement>("upper").checked ? "1" : "0");
-          f.append("consent", "yes");
-          f.append("rid", crypto.randomUUID());
-          msg("正在处理素材，请保持窗口打开。");
-          const res = await call("/job/" + mode, secret, f);
-          const data = mode === "finish" ? await res.blob() : await res.json();
+          const selected = keys.map((k) => [k, files.get(k)!] as const);
+          if (
+            selected.reduce((total, [, file]) => total + file.size, 0) >
+            90 * 1024 * 1024
+          )
+            throw Error("素材总计超过 90 MiB");
+          msg("准备本机素材…");
+          const packed: Record<string, string> = {};
+          for (const [name, file] of selected) {
+            packed[name] = await new Promise<string>((ok, no) => {
+              const reader = new FileReader();
+              reader.onload = () => ok(String(reader.result).split(",")[1]);
+              reader.onerror = () => no(reader.error);
+              reader.readAsDataURL(file);
+            });
+          }
+          if (serial !== turn || version !== revision) return;
+          msg("核验本次授权…");
+          const { ticket } = await permit(mode);
+          if (serial !== turn || version !== revision) return;
+          const { invoke } = await import("@tauri-apps/api/core");
+          const payload = JSON.stringify({
+            ticket,
+            files: packed,
+            upper: el<HTMLInputElement>("upper").checked,
+            scene: el<HTMLInputElement>("scene").value,
+            clothes: el<HTMLInputElement>("clothes").value,
+          });
+          const started = Date.now();
+          const progress = window.setInterval(() => {
+            if (serial === turn && version === revision)
+              msg(
+                "本机计算中 · " +
+                  Math.round((Date.now() - started) / 1000) +
+                  " 秒",
+              );
+          }, 1000);
+          let timer = 0,
+            result;
+          try {
+            const raw = await Promise.race([
+              invoke<string>("studio_compute", { payload }),
+              new Promise<never>((_, no) => {
+                timer = window.setTimeout(
+                  () => no(Error("本机处理超时，请检查任务后重试")),
+                  1250000,
+                );
+              }),
+            ]);
+            result = JSON.parse(raw);
+          } finally {
+            clearInterval(progress);
+            clearTimeout(timer);
+          }
+          if (result.error) throw Error(result.error);
+          await call("/status", secret, {});
+          const data =
+            mode === "finish"
+              ? new Blob(
+                  [Uint8Array.from(atob(result.mp4), (c) => c.charCodeAt(0))],
+                  { type: "video/mp4" },
+                )
+              : result;
           if (turn !== serial || version !== revision) return;
           output.replaceChildren();
           if (mode === "finish") {
@@ -587,13 +717,16 @@ export function mountPro(
           };
           const update = () => {
             if (purpose.value) {
-              task.value = direction() + purpose.value;
+              task.value =
+                direction() +
+                "严格沿用所附角色参照图的身份和比例。" +
+                purpose.value;
               return;
             }
             const s = data.parts[Number(part.value)];
             task.value = s
               ? direction() +
-                `请使用我在本次对话指定的角色照。先出并展示场景定妆图，核对脸型和身材后再按授权生成。仅处理原片 ${s.start}–${s.end} 秒，保持角色与服装连续。段内动作参考：${s.text}。缺少素材先等我上传。`
+                `${data.videoPrompt}仅处理原片 ${s.start}–${s.end} 秒，保持角色与服装连续。段内动作参考：${s.text}。缺少素材先等我上传。`
               : "请先核对原片动作。";
           };
           part.onchange = () => {
@@ -609,7 +742,7 @@ export function mountPro(
           sendBtn.textContent =
             mode === "review" ? "发送选段修正要求" : "发送当前段任务";
           line(
-            "核对动作并补充场景和服装。只发送下方文字，照片须在对应 Muse 对话另附，生成后在上方导入文件。",
+            "图片任务经确认会附角色参照图，视频任务只发文字。原片及其余素材请在 Muse 对话另附。",
           );
           output.append(part, purpose, acc, task, sendBtn);
           bind("send", async () => {
@@ -622,17 +755,37 @@ export function mountPro(
                 text.includes("本次确认的造型"))
             )
               throw Error("请在任务文本中补全具体场景和造型");
-            if (!confirm("确认将当前文字发送给 " + a.label + "？")) {
+            const photos = purpose.value
+              ? ["face.jpg", "body.jpg", "left.jpg", "right.jpg"]
+                  .map((k) => files.get(k))
+                  .filter((v): v is File => !!v)
+              : [];
+            if (purpose.value && !files.has("face.jpg"))
+              throw Error("请先导入角色正脸照");
+            if (
+              !confirm(
+                "发送给 " +
+                  a.label +
+                  "？" +
+                  (photos.length
+                    ? "文字及参照图：" + photos.map((f) => f.name).join("、")
+                    : "仅文字"),
+              )
+            ) {
               msg("");
               return;
             }
-            await call("/status", secret, {});
-            if (turn !== serial || version !== revision) return;
-            const sent = await send(a.id, text);
+            const sent = await sendWithPhotos(
+              a.id,
+              text,
+              photos,
+              turn,
+              () => version === revision,
+            );
             if (turn === serial)
               msg(
                 sent
-                  ? "已发送文字，请在 Muse 核对附件和任务状态"
+                  ? "已提交，请在 Muse 核对附件和任务状态"
                   : "未确认发送，请查看所选账号",
               );
           });

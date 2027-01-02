@@ -41,3 +41,6 @@ public/dance-pro-demo/
 *.sqlite*
 /paid-private/
 /muse-video-pro/
+
+/public/vision/
+/src-tauri/studio-engine/

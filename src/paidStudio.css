@@ -317,3 +317,31 @@
 .cf-stage:has(details[open]) .cf-example {
   display: none;
 }
+.cf-refs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0;
+}
+.cf-refs button {
+  width: 100%;
+  font-size: 12px;
+}
+.cf-refs button:first-child {
+  min-height: 72px;
+  border: 1px dashed #468b89;
+}
+.cf-refs img {
+  display: block;
+  width: 100%;
+  height: 56px;
+  object-fit: contain;
+}
+.cf-stage .cf-status {
+  font-size: 13px;
+  color: #8cf3d5;
+}
+.cf-view {
+  border-radius: 14px;
+  touch-action: none;
+}

@@ -594,6 +594,30 @@ async fn batch_set_lightweight_chat(
 }
 
 #[tauri::command]
+async fn studio_compute(app: AppHandle, webview: tauri::Webview, payload: String) -> Result<String, String> {
+  if webview.label() != "manager" || payload.len() > 122 * 1024 * 1024 {
+    return Err("仅限管理页，素材合计不得超过 90 MiB".into());
+  }
+  let exe = app.path().resource_dir().map_err(|e| e.to_string())?.join("studio-engine")
+    .join(if cfg!(windows) {"studio-worker.exe"} else {"studio-worker"});
+  tauri::async_runtime::spawn_blocking(move || -> Result<String,String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _permit = LOCK.try_lock().map_err(|_|"本机已有任务，请等它完成")?;
+    let mut child = Command::new(exe).stdin(Stdio::piped()).stdout(Stdio::piped())
+      .stderr(Stdio::null()).spawn().map_err(|_|"本地计算组件未安装或不能运行，请安装完整桌面版")?;
+    let mut pipe=child.stdin.take().ok_or("无法连接本地计算组件")?;
+    let sent=pipe.write_all(payload.as_bytes());
+    drop(pipe);
+    drop(payload);
+    let result=child.wait_with_output().map_err(|_|"本机任务中断")?;
+    if sent.is_err() || !result.status.success() { return Err("本地运行失败，请检查磁盘空间与计算组件".into()); }
+    String::from_utf8(result.stdout).map_err(|_|"本机结果无法读取".into())
+  }).await.map_err(|e|e.to_string())?
+}
+
+#[tauri::command]
 async fn send_direct_message(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4610,6 +4634,7 @@ pub fn run() {
       set_account_lightweight_chat,
       prewarm_account,
       batch_set_lightweight_chat,
+      studio_compute,
       send_direct_message,
       resolve_direct_approval,
       clear_direct_chat,

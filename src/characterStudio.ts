@@ -1,8 +1,5 @@
-import sample from "./characterSample.webp";
-import * as T from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-
+import { decode, fit, live, type Fit } from "./liveModel";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 type Spec = Record<string, string | number>;
 export function designer(
   host: HTMLElement,
@@ -10,34 +7,35 @@ export function designer(
   direction: () => string,
   order: string,
   accounts: () => { label: string; id: string }[],
-  generate: (f: FormData) => Promise<Response>,
-  send: (id: string, text: string) => Promise<boolean>,
-  useStyle: (s: string) => void,
+  authorize: () => Promise<Response>,
+  send: (id: string, text: string, files: File[]) => Promise<boolean>,
+  useStyle: (s: string, refs: Record<string, File>) => void,
 ) {
-  host.innerHTML = `<div class="cf-wrap"><div class="cf-stage"><div class="cf-example"><img alt="风格样张，不绑定角色"><p>画风示意 · 不作为人物参考</p></div><details><summary>可选 · 查看三维比例草模</summary><div class="cf-view"><p>调整参数后生成三维草模</p></div>
-    <div class="ly-row"><button data-id="face">面部</button><button data-id="full">全身</button><a hidden download="character.glb">下载 GLB</a></div>
-    <small>拖动旋转 · 滚轮缩放　/　仅核对比例，与成图风格无关</small></details></div>
-    <section class="cf-settings"><div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
-    <div class="ly-row"><button data-id="save">另存设计</button><button data-id="delete">删除选中版本</button></div>
+  host.innerHTML = `<div class="cf-wrap"><div class="cf-stage"><div class="cf-view"></div>
+<div class="ly-row"><button data-id="face">面部</button><button data-id="full">全身</button><button data-id="glb">导出 GLB</button><button data-id="json">参数 JSON</button></div>
+<small>拖动旋转 · 滚轮缩放 · 本机比例预览</small>
+<p role="status" class="cf-status"></p></div>
+<section class="cf-settings"><b>本机参照图</b><p>点击、拖入或聚焦后粘贴。只存本机，确认发送才附给 Muse。</p><div class="cf-refs"></div>
+<div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
+    <div class="ly-row"><button data-id="save">保存本机版本</button><button data-id="delete">删除选中版本</button></div>
     <details open><summary>01　面部特征</summary><div class="cf-grid"></div></details>
     <details><summary>02　身材比例</summary><div class="cf-grid"></div></details>
     <label><input type="checkbox" data-id="lock"> 固定脸部和身材，只修改造型</label>
     <details open><summary>03　发型、妆容与服饰</summary><div class="cf-grid"></div></details>
     <label>剧情场景与情绪<input data-id="scene" class="ly-input" maxlength="120" placeholder="例如都市晚宴，听到秘密后回眸"></label>
     <label>生图细节（只影响 Muse 文本）<input class="ly-input" data-id="detail" placeholder="如空气刘海、金色耳环、牛仔外套" maxlength="160"></label>
-    <button class="ly-btn" data-id="build">生成角色方案和生图指令</button>
-    <small>只提交所选比例与造型参数，不上传照片。仅主动保存的设计保留在本机。</small>
+    <button class="ly-btn" data-id="build">获取授权生图指令</button>
+    <small>仅请求授权和生成模板。仅主动保存的设计保留在本机。</small>
     </section></div>
-    <p class="cf-status" role="status"></p>
+    
     <section class="cf-prompt" hidden><h3>制作角色参考图</h3><div class="ly-row"><select class="ly-select" data-id="shot"></select><select class="ly-select" data-id="account"></select></div>
-    <textarea rows="5" class="ly-textarea"></textarea><div class="ly-row"><button class="ly-btn" data-id="send">发送生图文字到 Muse</button><button data-id="use">将造型用于视频复刻</button></div>
-    <small>只发送上方文字。换装和补角度时请在 Muse 附上已确认的主图。生成后在下方导入主图、侧照和全身照，保存到本机角色库。</small></section>`;
+    <textarea rows="5" class="ly-textarea"></textarea><div class="ly-row"><button class="ly-btn" data-id="send">确认附件并发送至 Muse</button><button data-id="use">将造型用于视频复刻</button></div>
+    <small>附图和文字将发至所选账号。生成后在下方导入主图、侧照和全身照，保存到本机角色库。</small></section>`;
   const get = (k: string) =>
     host.querySelector<HTMLInputElement>('[data-id="' + k + '"]')!;
   const sel = (k: string) =>
     host.querySelector<HTMLSelectElement>('[data-id="' + k + '"]')!;
   const view = host.querySelector<HTMLElement>(".cf-view")!,
-    link = host.querySelector("a")!,
     prompt = host.querySelector<HTMLElement>(".cf-prompt")!,
     task = host.querySelector("textarea")!;
   const status = (v: string) =>
@@ -83,6 +81,7 @@ export function designer(
   }
   field(0, "presentation", "成年角色", ["女性", "男性", "中性"]);
   field(0, "skin", "肤色", "#e5ac8b");
+  field(0, "length", "脸长", [82, 120, 100]);
   field(0, "jaw", "下颌宽度", [75, 115, 93]);
   field(0, "eyes", "眼距", [85, 115, 100]);
   field(0, "nose", "鼻梁高度", [70, 130, 100]);
@@ -95,7 +94,7 @@ export function designer(
   field(2, "hair", "发型", ["短发", "齐肩发", "高丸子头", "长发"]);
   field(2, "hairColor", "发色", "#342634");
   field(2, "makeup", "妆容", ["素颜", "暖桃妆", "玫瑰妆"]);
-  field(2, "outfit", "衣着", ["休闲套装", "连衣裙", "长袖套装"]);
+  field(2, "outfit", "衣着", ["休闲套装", "连衣裙", "长袖套装", "西装"]);
   field(2, "cloth", "服装主色", "#397a79");
   const read = () =>
     Object.fromEntries(
@@ -111,136 +110,6 @@ export function designer(
         .forEach((n) => (n.disabled = get("lock").checked));
   };
   get("lock").onchange = lock;
-  const storage = "ly-design-v1-" + order;
-  type Entry = {
-    mode?: string;
-    scene?: string;
-    name: string;
-    spec: Spec;
-    detail: string;
-  };
-  const list = (): Entry[] => JSON.parse(localStorage.getItem(storage) || "[]");
-  function refresh(i = -1) {
-    const saved = sel("saved");
-    saved.replaceChildren(new Option("新建设计", "-1"));
-    list().forEach((x, j) =>
-      saved.add(
-        new Option(
-          (x.mode === "drama" ? "漫剧 · " : "真人 · ") + x.name,
-          String(j),
-        ),
-      ),
-    );
-    saved.value = String(i);
-  }
-  refresh();
-  sel("saved").onchange = () => {
-    const entry = list()[Number(sel("saved").value)];
-    get("scene").value = entry?.scene || "";
-    if (entry && format.value !== (entry.mode || "photo")) {
-      format.value = entry.mode || "photo";
-      format.dispatchEvent(new Event("change"));
-    }
-    get("name").value = entry?.name || "";
-    get("detail").value = entry?.detail || "";
-    for (const [key, v] of Object.entries(fields)) {
-      v.value = String(entry?.spec[key] ?? defaults[key]);
-      v.dispatchEvent(new Event("input"));
-    }
-    get("lock").checked = !!entry;
-    lock();
-    invalidate();
-  };
-  get("save").onclick = () => {
-    const name = get("name").value.trim();
-    if (!name) return status("先填写名称，再另存为独立版本。");
-    const entries = list();
-    entries.push({
-      name,
-      mode: format.value,
-      scene: get("scene").value,
-      spec: read(),
-      detail: get("detail").value,
-    });
-    try {
-      localStorage.setItem(storage, JSON.stringify(entries));
-      refresh(entries.length - 1);
-      status("设计参数已在本机另存，未覆盖旧版本。");
-    } catch {
-      status("本机存储不足，未保存。");
-    }
-  };
-  get("delete").onclick = () => {
-    const i = Number(sel("saved").value);
-    if (i < 0 || !confirm("删除选中的本机设计？")) return;
-    const all = list();
-    all.splice(i, 1);
-    localStorage.setItem(storage, JSON.stringify(all));
-    refresh();
-    sel("saved").dispatchEvent(new Event("change"));
-  };
-  let renderer: T.WebGLRenderer | undefined,
-    controls: OrbitControls | undefined,
-    object: T.Group | undefined,
-    linkUrl = "",
-    seq = 0,
-    scale = 1;
-  const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(32, 1, 0.01, 30);
-  const light = new T.DirectionalLight(0xfff4e5, 1.86);
-  light.position.set(3, 5, 5);
-  scene.add(light, new T.HemisphereLight(0xfffaff, 0xffece2, 1.9));
-  const draw = () => renderer?.render(scene, camera);
-  const resize = new ResizeObserver(() => {
-    if (!renderer || !view.clientWidth || !view.clientHeight) return;
-    camera.aspect = view.clientWidth / view.clientHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(view.clientWidth, view.clientHeight);
-    draw();
-  });
-  function focus(face: boolean) {
-    if (!controls) return;
-    const y = (face ? 1.56 : 0.87) * scale;
-    camera.position.set(0, y, (face ? 0.68 : 3.55) * scale);
-    controls.target.set(0, y, 0);
-    controls.update();
-    draw();
-  }
-  function drop() {
-    if (object) {
-      scene.remove(object);
-      object.traverse((o) => {
-        if (o instanceof T.Mesh) {
-          o.geometry.dispose();
-          o.material.dispose();
-        }
-      });
-      object = undefined;
-    }
-    URL.revokeObjectURL(linkUrl);
-    link.hidden = true;
-    draw();
-  }
-  function invalidate() {
-    seq++;
-    drop();
-    prompt.hidden = true;
-    status("参数已修改，请更新草模。");
-  }
-  Object.values(fields).forEach((x) => x.addEventListener("input", invalidate));
-  get("face").onclick = () => focus(true);
-  get("full").onclick = () => focus(false);
-  const cleanup = new MutationObserver(() => {
-    if (!host.isConnected) {
-      seq++;
-      cleanup.disconnect();
-      resize.disconnect();
-      controls?.dispose();
-      drop();
-      renderer?.dispose();
-    }
-  });
-  cleanup.observe(document.body, { subtree: true, childList: true });
   const shots = [
     "全新角色，正面平视半身定妆照",
     "同一角色正面站姿全身照，手臂与腰分离，双脚入画",
@@ -254,113 +123,380 @@ export function designer(
   shots.forEach((s, i) => sel("shot").add(new Option(s, String(i))));
   sel("account").add(new Option("选择 Muse 账号", ""));
   accounts().forEach((a) => sel("account").add(new Option(a.label, a.id)));
-  let style = "",
-    base = "";
-  const styling = () => style + get("detail").value.trim();
-  function update() {
-    task.value =
-      direction() +
-      shots[Number(sel("shot").value)] +
-      "。" +
-      (sel("shot").value === "0"
-        ? ""
-        : "严格沿用我在本次对话确认的角色参考照，保持五官、肤色与身材比例，缺少主图先等待上传。") +
-      base +
-      styling() +
-      "。" +
-      (get("scene").value.trim() ||
-        (format.value === "drama"
-          ? "竖屏9:16，人物特写，眼神有明确落点，侧逆光勾勒发丝，景深分离人物与环境。"
-          : "自然柔光，简洁中性背景。")) +
-      "单人单幅，无文字。";
-  }
-  const example = host.querySelector<HTMLImageElement>(".cf-example img")!;
-  example.src = sample;
-  function switchStyle() {
-    example.style.objectPosition =
-      format.value === "drama" ? "right center" : "left center";
-    update();
-  }
-  host.addEventListener("stylechange", switchStyle);
-  switchStyle();
-  get("scene").oninput = update;
-  sel("shot").onchange = update;
-  get("detail").oninput = update;
-  get("build").onclick = async () => {
-    const id = ++seq;
-    get("build").disabled = true;
-    const spec = read(),
-      f = new FormData();
-    f.append("design", JSON.stringify(spec));
-    f.append("consent", "yes");
-    f.append("rid", crypto.randomUUID());
-    status("正在生成三维草模…");
+  const engine = live(view),
+    urls = new Map<string, string>();
+  type Entry = {
+    name: string;
+    mode: string;
+    spec: Spec;
+    detail: string;
+    scene: string;
+    refs: Record<string, File>;
+    fit?: Fit;
+    thumb?: Blob;
+  };
+  let refs: Record<string, File> = {},
+    measured: Fit | undefined,
+    sequence = 0,
+    dirty = false,
+    entries: Entry[] = [],
+    closed = false,
+    template = "";
+  const refGrid = host.querySelector(".cf-refs")!;
+  const key = "design:" + order;
+  const current = () => ({
+    name: get("name").value.trim(),
+    mode: format.value,
+    spec: read(),
+    detail: get("detail").value,
+    scene: get("scene").value,
+  });
+  const timeout = async <T>(job: Promise<T>, ms = 25000) => {
+    let timer = 0;
     try {
-      const result = await (await generate(f)).json();
-      if (id !== seq || !host.isConnected) return;
-      drop();
-      base = result.identity;
-      style = result.style;
-      update();
-      prompt.hidden = false;
-      const bin = Uint8Array.from(atob(result.model), (x) => x.charCodeAt(0));
-      linkUrl = URL.createObjectURL(
-        new Blob([bin], { type: "model/gltf-binary" }),
-      );
-      link.href = linkUrl;
-      link.hidden = false;
-      const gltf = await new GLTFLoader().parseAsync(bin.buffer, "");
-      if (id !== seq || !host.isConnected) return;
-      if (!renderer) {
-        renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        view.replaceChildren(renderer.domElement);
-        resize.observe(view);
-        controls = new OrbitControls(camera, renderer.domElement);
-        controls.enablePan = false;
-        controls.minDistance = 0.35;
-        controls.maxDistance = 7;
-        controls.addEventListener("change", draw);
+      return await Promise.race([
+        job,
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(
+            () => reject(Error("超时，请重试；发送状态不明时先核对账号")),
+            ms,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  function action(id: string, fn: () => Promise<unknown>) {
+    get(id).onclick = async () => {
+      get(id).disabled = true;
+      status("处理中…");
+      try {
+        await fn();
+      } catch (e) {
+        status(String(e) + "，可重试");
+      } finally {
+        get(id).disabled = false;
       }
-      object = gltf.scene;
-      object.traverse((n) => {
-        if (n instanceof T.Mesh) {
-          n.material.metalness = 0;
-          n.material.roughness = 0.82;
-          n.geometry.computeVertexNormals();
-        }
-      });
-      scene.add(object);
-      scale = Number(spec.height) / 170;
-      focus(false);
-      status("角色方案已完成。下方可发送定妆图指令，实际生成由 Muse 执行。");
-    } catch (e) {
-      if (seq === id)
-        status(
-          !link.hidden
-            ? "模型已生成，当前设备无法显示三维预览，可下载 GLB。"
-            : String(e),
-        );
-    } finally {
-      get("build").disabled = false;
+    };
+  }
+  function refresh() {
+    engine.update(read(), format.value === "drama");
+    prompt.hidden = true;
+  }
+  function modify() {
+    status("已修改");
+    if (dirty) return;
+    dirty = true;
+    requestAnimationFrame(() => {
+      dirty = false;
+      if (!closed) refresh();
+    });
+  }
+  for (const f of [...Object.values(fields), get("detail"), get("scene")])
+    f.addEventListener("input", modify);
+  host.addEventListener("stylechange", modify);
+  get("face").onclick = () => engine.focus(true);
+  get("full").onclick = () => engine.focus(false);
+  function apply(spec: Spec) {
+    for (const [k, val] of Object.entries(spec)) {
+      const field = fields[k];
+      if (field && !field.disabled) {
+        field.value = String(val);
+        field.dispatchEvent(new Event("input"));
+      }
     }
-  };
-  get("use").onclick = () => useStyle(styling());
-  get("send").onclick = async () => {
-    const acc = accounts().find((a) => a.id === sel("account").value);
-    if (!acc) return status("请先选择 Muse 账号");
-    if (!confirm("仅向 " + acc.label + " 发送当前生图文字？")) return;
-    get("send").disabled = true;
+  }
+  const tiles = new Map<string, HTMLButtonElement>();
+  function thumbs() {
+    for (const [k, b] of tiles) {
+      const old = urls.get(k);
+      if (old) URL.revokeObjectURL(old);
+      b.querySelector("img")?.remove();
+      if (refs[k]) {
+        const img = new Image();
+        img.src = URL.createObjectURL(refs[k]);
+        urls.set(k, img.src);
+        b.prepend(img);
+      }
+    }
+  }
+  async function loadRef(k: string, file?: File) {
+    if (!file) return;
+    const id = ++sequence;
+    status("本机识别中…");
     try {
+      if (
+        !/^image\/(jpeg|png|webp)$/.test(file.type) ||
+        file.size > 12 * 1024 ** 2
+      )
+        throw Error("请用 12 MB 以内 JPG、PNG 或 WebP");
+      const c = await timeout(decode(file));
+      const info =
+        k === "face" || k === "body"
+          ? await timeout(fit(c, k === "body"))
+          : null;
+      if (id !== sequence || closed) return;
+      refs[k] = file;
+      if (k === "face" && info) {
+        measured = info;
+        engine.photo(c, info);
+        engine.focus(true);
+      }
+      if (info) apply(info.params);
+      thumbs();
+      refresh();
       status(
-        (await send(acc.id, task.value))
-          ? "已发送文字，生成状态请在 Muse 核对。"
-          : "未确认发送，请核对所选账号。",
+        info
+          ? "已估算 · 请核对比例和颜色，锁定项保持原值"
+          : "侧照已附入，只用于生成参考",
       );
     } catch (e) {
-      status(String(e));
-    } finally {
-      get("send").disabled = false;
+      if (id === sequence) status(String(e) + "，请重新选择。");
     }
+  }
+  const labels: Record<string, string> = {
+    face: "正脸",
+    body: "全身",
+    left: "左侧",
+    right: "右侧",
   };
+  for (const [k, label] of Object.entries(labels)) {
+    const b = document.createElement("button"),
+      input = document.createElement("input"),
+      clear = document.createElement("button"),
+      group = document.createElement("div");
+    b.textContent = label;
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp";
+    input.hidden = true;
+    clear.textContent = "移除";
+    clear.onclick = () => {
+      sequence++;
+      delete refs[k];
+      if (k === "face") {
+        measured = undefined;
+        engine.photo();
+      }
+      thumbs();
+      modify();
+    };
+    b.onclick = () => input.click();
+    input.onchange = () => {
+      void loadRef(k, input.files?.[0]);
+      input.value = "";
+    };
+    b.ondragover = (e) => e.preventDefault();
+    b.ondrop = (e) => {
+      e.preventDefault();
+      void loadRef(k, e.dataTransfer?.files[0]);
+    };
+    b.onpaste = (e) => {
+      e.preventDefault();
+      void loadRef(k, e.clipboardData?.files[0]);
+    };
+    tiles.set(k, b);
+    group.append(b, input, clear);
+    refGrid.append(group);
+  }
+  const db = new Promise<IDBDatabase>((ok, no) => {
+    const r = indexedDB.open("ly-versions-32", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("designs");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  function menu(index = -1) {
+    sel("saved").replaceChildren(new Option("新建设计", "-1"));
+    entries.forEach((e, i) =>
+      sel("saved").add(
+        new Option(
+          (e.mode === "drama" ? "漫剧 · " : "真人 · ") + e.name,
+          String(i),
+        ),
+      ),
+    );
+    sel("saved").value = String(index);
+  }
+  const ready = db.then(
+    (d) =>
+      new Promise<void>((ok, no) => {
+        const q = d.transaction("designs").objectStore("designs").get(key);
+        q.onsuccess = () => {
+          try {
+            entries =
+              q.result ??
+              JSON.parse(localStorage.getItem("ly-design-v1-" + order) || "[]");
+            menu();
+            ok();
+          } catch (e) {
+            no(e);
+          }
+        };
+        q.onerror = () => no(q.error);
+      }),
+  );
+  ready.catch(() => status("本机存储不可用，仍可预览"));
+  async function write(next: Entry[]) {
+    const d = await db;
+    await new Promise<void>((ok, no) => {
+      const tx = d.transaction("designs", "readwrite");
+      tx.objectStore("designs").put(next, key);
+      tx.oncomplete = () => ok();
+      tx.onabort = () => no(tx.error);
+    });
+    entries = next;
+  }
+  async function restore() {
+    const id = ++sequence,
+      e = entries[Number(sel("saved").value)];
+    const image = e?.refs?.face
+      ? await timeout(decode(e.refs.face))
+      : undefined;
+    if (id !== sequence || closed) return;
+    refs = { ...e?.refs };
+    measured = e?.fit;
+    engine.photo(image, measured);
+    thumbs();
+    if (e && e.mode !== format.value) {
+      format.value = e.mode;
+      format.dispatchEvent(new Event("change"));
+    }
+    get("name").value = e?.name || "";
+    get("detail").value = e?.detail || "";
+    get("scene").value = e?.scene || "";
+    get("lock").checked = false;
+    lock();
+    apply({ ...defaults, ...e?.spec });
+    get("lock").checked = !!e;
+    lock();
+    refresh();
+    engine.focus(false);
+    status(e ? "版本已恢复" : "新设计");
+  }
+  sel("saved").onchange = () => void restore().catch((e) => status(String(e)));
+  action("save", async () => {
+    await ready;
+    const entry = current();
+    if (!entry.name) throw Error("请填写版本名");
+    refresh();
+    const snapshot = { ...entry, refs: { ...refs }, fit: measured };
+    const thumb = await new Promise<Blob | undefined>((ok) =>
+      engine.canvas.toBlob((b) => ok(b ?? undefined), "image/jpeg", 0.78),
+    );
+    await write([...entries, { ...snapshot, thumb }]);
+    menu(entries.length - 1);
+    status("已保存到本机");
+  });
+  action("delete", async () => {
+    const i = Number(sel("saved").value);
+    if (i < 0 || !confirm("删除本机选中版本？")) return status("已取消");
+    await write(entries.filter((_, j) => j !== i));
+    menu();
+    await restore();
+  });
+  function download(blob: Blob, name: string) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    status("已请求导出 " + name);
+  }
+  const permit = async () => {
+    const r = await timeout(authorize());
+    if (closed) throw Error("面板已关闭");
+    return r.json();
+  };
+  action("json", async () => {
+    await permit();
+    download(
+      new Blob([JSON.stringify(current(), null, 2)], {
+        type: "application/json",
+      }),
+      "design.json",
+    );
+  });
+  action("glb", async () => {
+    await permit();
+    refresh();
+    const bytes = await timeout(
+      new GLTFExporter().parseAsync(engine.model, { binary: true }),
+    );
+    if (!closed) download(new Blob([bytes as ArrayBuffer]), "character.glb");
+  });
+  const description = () =>
+    Object.entries(read())
+      .map(
+        ([k, v]) =>
+          fields[k].parentElement?.firstChild?.textContent + String(v),
+      )
+      .join("，");
+  const update = () => {
+    task.value = [
+      template,
+      direction(),
+      shots[Number(sel("shot").value)],
+      refs.face
+        ? "严格沿用所附正脸与同人辅助照，保持本人的身份和身材比例。"
+        : "",
+      description(),
+      get("detail").value,
+      get("scene").value,
+    ].join("。");
+  };
+  sel("shot").onchange = update;
+  action("build", async () => {
+    const info = await permit();
+    if (!info.character) throw Error("需升级 3.2 授权服务");
+    template = info.character;
+    update();
+    prompt.hidden = false;
+    status("指令已准备，请核对附件");
+  });
+  get("use").onclick = () =>
+    useStyle(
+      [
+        fields.hair.value,
+        fields.makeup.value,
+        fields.outfit.value,
+        fields.cloth.value,
+        get("detail").value,
+      ].join("，"),
+      { ...refs },
+    );
+  action("send", async () => {
+    const a = accounts().find((x) => x.id === sel("account").value);
+    if (!a) throw Error("请选择 Muse 账号");
+    const keys = Object.keys(labels).filter((k) => refs[k]),
+      files = keys.map((k) => refs[k]),
+      text = task.value;
+    if (files.length && !refs.face) throw Error("请先选择正脸图");
+    if (
+      !confirm(
+        "发送至 " +
+          a.label +
+          " 的文字及附件：" +
+          (keys.map((k) => labels[k] + " " + refs[k].name).join("、") || "无") +
+          "？",
+      )
+    )
+      return status("已取消");
+    await permit();
+    status(
+      (await timeout(send(a.id, text, files), 60000))
+        ? "已提交，请在 Muse 核对"
+        : "请核对发送状态",
+    );
+  });
+  const observer = new MutationObserver(() => {
+    if (!host.isConnected) {
+      closed = true;
+      observer.disconnect();
+      engine.dispose();
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      void db.then((d) => d.close()).catch(() => {});
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  refresh();
 }
