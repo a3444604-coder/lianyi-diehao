@@ -135,8 +135,8 @@ export function designer(
   field(2, "hair", "发型", ["短发", "齐肩发", "高丸子头", "长发"]);
   field(2, "hairColor", "发色", "#342634");
   field(2, "makeup", "妆容", ["素颜", "暖桃妆", "玫瑰妆"]);
-  field(2, "outfit", "衣着", ["休闲套装", "连衣裙", "长袖套装", "西装"]);
-  field(2, "cloth", "服装主色", "#397a79");
+  field(2, "outfit", "衣着", ["低领紧身毛衣+包臀裙+黑丝", "休闲套装", "连衣裙", "长袖套装", "西装"]);
+  field(2, "cloth", "毛衣颜色", "#efe6da");
   const read = () =>
     Object.fromEntries(
       Object.entries(fields).map(([k, v]) => [
@@ -633,6 +633,7 @@ export function designer(
     if (!closed) download(new Blob([bytes as ArrayBuffer]), "character.glb");
   });
   const description = () =>
+    "穿着" + fields.outfit.value + "，毛衣颜色" + fields.cloth.value + "，胸围" + fields.chest.value + "%、腰围" + fields.waistSize.value + "%、臀围" + fields.seat.value + "%、大腿" + fields.thigh.value + "%，身材曲线按这些比例明显呈现，" +
     Object.entries(read())
       .map(
         ([k, v]) =>

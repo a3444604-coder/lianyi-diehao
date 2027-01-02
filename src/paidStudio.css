@@ -473,3 +473,16 @@
   display: block;
   width: 100%;
 }
+
+/* 3.4.1 左右独立滚动：拉右边滑杆时左边预览常驻可见 */
+.cf-wrap{grid-template-columns:minmax(300px,42%) minmax(0,58%);height:calc(100vh - 210px);min-height:540px;align-items:stretch}
+.cf-stage{position:relative;top:auto;max-height:none;height:100%;overflow:hidden;display:flex;flex-direction:column}
+.cf-view{flex:1;min-height:0;height:auto}
+.cf-stage:has(.cf-proof:not([hidden])) .cf-view{height:auto}
+.cf-settings{overflow-y:auto;min-height:0;padding-right:10px;scrollbar-gutter:stable}
+@media(max-width:830px){
+ .cf-wrap{grid-template-columns:minmax(240px,42%) minmax(0,58%);height:calc(100vh - 190px)}
+ .cf-stage{position:relative}
+ .cf-view{height:auto}
+ .cf-grid{grid-template-columns:1fr}
+}
