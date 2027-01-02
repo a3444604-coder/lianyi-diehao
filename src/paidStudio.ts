@@ -99,7 +99,7 @@ export function mountPro(
   <div class="ps-main"><button class="ps-link" id="ps-tease">光影工作室 Pro　·　${media.length ? "看 17 秒演示" : "了解功能"}　→</button>
   <section id="ps-shop" hidden><div class="ps-hero">
   <div class="ps-reel"><video controls playsinline preload="metadata"></video><p id="ps-empty">演示待配置</p><button id="ps-retry" hidden>重新加载</button><div id="ps-cases"></div></div>
-  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.3 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
+  <div class="ps-detail"><small>CREATOR STUDIO　 /　 3.4 Beta 内测</small><h1>光影工作室 <em>Pro</em></h1>
   <p>一张 CDK，开通全部付费功能。两个工作台共用角色库。</p>
   <div class="cf-products"><button id="ps-avatar-card"><b>角色工坊 Pro</b>真人摄影与仿真人漫剧，自定义五官、体型和妆发。<br>去创作 →</button><button id="ps-video-card"><b>视频复刻 Pro</b>逐帧分析动作，制作定妆参考，复核与增强成片。<br>去复刻 →</button></div>
   <p id="ps-terms"></p><strong id="ps-price"></strong>
@@ -111,7 +111,7 @@ export function mountPro(
   <div class="ly-row"><input class="ly-input" type="password" id="ps-user" placeholder="请输入全功能 CDK" autocomplete="off">
   <details id="ps-legacy"><summary>使用旧版凭证</summary>上方填写原买家凭证，下方填写原激活码。
   <input class="ly-input" type="password" id="ps-code" placeholder="仅旧版首次使用填写激活码" autocomplete="off"></details></div>
-  <div class="ly-row"><button class="ly-btn" id="ps-enter">激活 / 恢复购买</button><button class="ly-btn ghost" id="ps-offline">离线试用角色工坊</button></div></div>
+  <p id="ps-keyhelp" hidden>macOS 可能请求访问 WebCrypto Master Key。确认弹窗来自本应用后，仅在系统框输入 Mac 登录密码。可选「允许」，信任此安装时可选「始终允许」减少重复提示，更新后可能再次询问。激活会重新打开工坊，请先保存离线设计。</p><div class="ly-row"><button class="ly-btn" id="ps-enter">激活 / 恢复购买</button><button class="ly-btn ghost" id="ps-offline">离线预览 · 不含生图</button></div></div>
   <div hidden id="ps-owned"><p id="ps-info"></p><div class="ly-row"><button class="ly-btn" id="ps-design">角色工坊 Pro</button><button class="ly-btn" id="ps-go">视频复刻 Pro</button><button class="ly-btn ghost" id="ps-check">检查更新</button><button class="ly-btn ghost" id="ps-release">解绑设备</button><button class="ly-btn ghost" id="ps-exit">退出购买身份</button></div></div>
   <div id="ps-work"></div><p role="status" aria-live="polite" id="ps-msg"></p></div></section></div>`;
   body.append(free);
@@ -247,6 +247,17 @@ export function mountPro(
       }
     };
   }
+  el("keyhelp").hidden = !/Mac/i.test(navigator.platform);
+  const guide = () => {
+    page(2);
+    desired = "design";
+    el("auth").hidden = false;
+    const input = el<HTMLInputElement>("user");
+    input.classList.add("ps-highlight");
+    input.scrollIntoView({ block: "center" });
+    input.focus();
+    input.oninput = () => input.classList.remove("ps-highlight");
+  };
   bind("enter", async () => {
     const raw = el<HTMLInputElement>("user").value.trim();
     const [u, extra] = raw.startsWith("PRO1.")
@@ -347,6 +358,12 @@ export function mountPro(
           label.append(v);
         };
       }
+      const zipBox = document.createElement("div");
+      zipBox.className = "ps-zip";
+      el("files").prepend(zipBox);
+      const { mountZip } = await import("./roleZip");
+      if (!zipBox.isConnected) return;
+      const resetZip = mountZip(zipBox, inputs);
       const format = el<HTMLSelectElement>("format");
       let styles: Record<string, string> = {};
       const direction = () => styles[format.value] || "";
@@ -429,6 +446,7 @@ export function mountPro(
       }
       library();
       format.onchange = () => {
+        resetZip();
         for (const [k, input] of inputs)
           if (k !== "source.mp4") {
             input.value = "";
@@ -492,6 +510,7 @@ export function mountPro(
               el("video").scrollIntoView({ block: "start" });
               msg("已同步造型和参照图。请核对角色照，重新选择定妆图与原片。");
             },
+            { guest, expires: info.expires, guide },
           );
         } catch (e) {
           if (active === serial) msg("角色工坊加载失败 " + String(e));

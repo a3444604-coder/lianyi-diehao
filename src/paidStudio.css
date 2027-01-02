@@ -405,3 +405,71 @@
   padding: 7px;
   border-radius: 8px;
 }
+.cf-access {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  background: #e1f2ec;
+  color: #145549;
+  border-radius: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.cf-status2,
+.cf-loop [data-id="meter"] {
+  padding: 9px 12px;
+  color: #15544a;
+  background: #e9f6f3;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.cf-loop [data-id="meter"]:empty {
+  display: none;
+}
+.cf-stage .cf-status.cf-error,
+.cf-loop .cf-error {
+  background: #fff1e4;
+  color: #8b3415;
+  border: 1px solid #d98556;
+}
+#ps-user.ps-highlight {
+  outline: 3px solid #18a988;
+  outline-offset: 4px;
+}
+.cf-stage .cf-model-note {
+  display: block;
+  margin: 7px 0;
+  color: #e0ecf8;
+}
+.cf-stage {
+  top: 52px;
+}
+.ps-zip {
+  grid-column: 1/-1;
+  padding: 12px;
+  border: 1px dashed #5aaca1;
+  border-radius: 14px;
+}
+.ps-zip section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.ps-files .ps-zip img {
+  display: block;
+  height: 108px;
+  width: 100%;
+  object-fit: contain;
+}
+.ps-zip label {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ps-zip select {
+  display: block;
+  width: 100%;
+}

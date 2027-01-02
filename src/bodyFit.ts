@@ -95,7 +95,27 @@ export async function bodyFit(
     }
     const [x, y] = mix(shoulder, hip, 0.42);
     spec.cloth = color((x * c.width) / w, (y * c.height) / h);
-    return { points: [], params: spec };
+    const cut = document.createElement("canvas");
+    cut.width = w;
+    cut.height = h;
+    const ctx = cut.getContext("2d")!;
+    ctx.drawImage(c, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h);
+    for (let i = 0; i < a.length; i++)
+      pixels.data[4 * i + 3] =
+        255 * Math.max(0, Math.min(1, (a[i] - 0.28) * 2.5));
+    ctx.putImageData(pixels, 0, 0);
+    const dst = c.getContext("2d")!;
+    dst.clearRect(0, 0, c.width, c.height);
+    dst.drawImage(cut, 0, 0, c.width, c.height);
+    return {
+      points: p.map((q) => ({
+        x: q.x * c.width,
+        y: q.y * c.height,
+        z: q.z * c.width,
+      })),
+      params: spec,
+    };
   } finally {
     result.close();
   }

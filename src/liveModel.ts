@@ -1,3 +1,5 @@
+import { volume } from "./volume";
+import { surface as photoMesh } from "./photoSurface";
 import { bodyFit } from "./bodyFit";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -143,7 +145,100 @@ export function live(view: HTMLElement) {
   const patch = new T.PlaneGeometry(1, 1, 48, 56);
   const multiCamera = camera.clone(),
     size = new T.Vector2();
+  const photos = new Map<string, ReturnType<typeof photoMesh>>();
+  const pc = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
+  pc.position.z = 3;
+  let hull: ReturnType<typeof volume>,
+    inspect = false,
+    rotation = 0,
+    drag: number | undefined,
+    needsBuild = false;
+  let selected = "face";
+  const pane = renderer.domElement;
+  pane.addEventListener("pointerdown", (e) => {
+    if (inspect) {
+      drag = e.clientX;
+      pane.setPointerCapture(e.pointerId);
+    }
+  });
+  pane.addEventListener("pointermove", (e) => {
+    if (inspect && drag !== undefined) {
+      rotation = T.MathUtils.clamp(
+        rotation + (e.clientX - drag) * 0.009,
+        -1.14,
+        1.14,
+      );
+      drag = e.clientX;
+      draw();
+    }
+  });
+  pane.addEventListener("lostpointercapture", () => {
+    drag = undefined;
+  });
+  function inspect3D() {
+    if (!hull) return;
+    grid = false;
+    inspect = true;
+    rotation = 0.27;
+    draw();
+  }
+  function setImage(
+    key: string,
+    c?: HTMLCanvasElement,
+    info?: Fit,
+    params?: Params,
+  ) {
+    inspect = false;
+    needsBuild = true;
+    hull?.dispose();
+    hull = undefined;
+    photos.get(key)?.dispose();
+    photos.delete(key);
+    if (c && params) photos.set(key, photoMesh(c, info, params));
+    orbit.enabled = photos.size === 0;
+  }
+  let grid = false;
   const draw = () => {
+    if (photos.size) {
+      renderer.getSize(size);
+      if (inspect && hull && size.x && size.y) {
+        pc.top = 0.57;
+        pc.bottom = -0.57;
+        pc.left = (-0.57 * size.x) / size.y;
+        pc.right = -pc.left;
+        pc.updateProjectionMatrix();
+        hull.mesh.rotation.y = rotation;
+        renderer.render(hull.mesh, pc);
+        hull.mesh.rotation.y = 0;
+        return;
+      }
+      const w = size.x / (grid ? 2 : 1),
+        h = size.y / (grid ? 2 : 1);
+      if (!w || !h) return;
+      renderer.clear();
+      renderer.setScissorTest(true);
+      const list = grid
+        ? ["face", "body", "left", "right"]
+        : [photos.has(selected) ? selected : photos.keys().next().value!];
+      list.forEach((k, i) => {
+        const item = photos.get(k);
+        if (!item) return;
+        const x = (i % 2) * w,
+          y = grid && i < 2 ? h : 0;
+        renderer.setViewport(x, y, w, h);
+        renderer.setScissor(x, y, w, h);
+        const half = 0.54 * Math.max(1, (item.aspect * h) / w);
+        pc.top = half;
+        pc.bottom = -half;
+        pc.left = (-half * w) / h;
+        pc.right = -pc.left;
+        pc.updateProjectionMatrix();
+        renderer.render(item.mesh, pc);
+      });
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, size.x, size.y);
+      return;
+    }
     if (orbit.enabled) {
       renderer.render(scene, camera);
       return;
@@ -171,11 +266,26 @@ export function live(view: HTMLElement) {
     renderer.setViewport(0, 0, size.x, size.y);
   };
   function multi() {
+    inspect = false;
+    grid = true;
     orbit.enabled = false;
     draw();
   }
   orbit.addEventListener("change", draw);
   function focus(close: boolean, angle = 0) {
+    inspect = false;
+    grid = false;
+    selected = close
+      ? "face"
+      : angle > 0
+        ? "left"
+        : angle < 0
+          ? "right"
+          : "body";
+    if (photos.size) {
+      draw();
+      return;
+    }
     orbit.enabled = true;
     const y = close ? 155 * model.scale.y : 89;
     const r = close ? 78 : 385;
@@ -285,6 +395,16 @@ export function live(view: HTMLElement) {
     sleeve = surface(),
     skirtMesh = surface();
   function update(d: Params, comic: boolean) {
+    for (const item of photos.values()) item.update(d);
+    if (needsBuild) {
+      needsBuild = false;
+      hull = volume(photos);
+    }
+    hull?.update(d);
+    if (photos.size) {
+      draw();
+      return;
+    }
     drama = comic;
     index = 0;
     const v = (key: string) => Number(d[key]) / 100,
@@ -497,6 +617,8 @@ export function live(view: HTMLElement) {
     } else draw();
   }
   function dispose() {
+    hull?.dispose();
+    for (const item of photos.values()) item.dispose();
     resize.disconnect();
     orbit.dispose();
     renderer.dispose();
@@ -508,7 +630,19 @@ export function live(view: HTMLElement) {
     meshes.forEach((m) => m.material.dispose());
   }
   return {
-    model,
+    get hasVolume() {
+      return !!hull;
+    },
+    inspect3D,
+    get model() {
+      return (
+        hull?.mesh ??
+        photos.get(selected)?.mesh ??
+        photos.values().next().value?.mesh ??
+        model
+      );
+    },
+    setImage,
     update,
     focus,
     multi,

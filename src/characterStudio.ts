@@ -11,19 +11,20 @@ export function designer(
   authorize: () => Promise<Response>,
   send: (id: string, text: string, files: File[]) => Promise<boolean>,
   useStyle: (s: string, refs: Record<string, File>) => void,
+  access: { guest: boolean; expires?: number; guide: () => void },
 ) {
-  host.innerHTML = `<div class="cf-wrap"><div class="cf-stage"><div class="cf-view"></div>
-<div class="ly-row cf-views"><button data-id="multi">四视联动</button><button data-id="front">正面</button><button data-id="left">左侧</button><button data-id="right">右侧</button><button data-id="back">背面</button></div>
+  host.innerHTML = `<header class="cf-access"><strong data-id="badge"></strong><button data-id="activate">前往激活</button></header><div class="cf-wrap"><div class="cf-stage"><div class="cf-view"></div>
+<div class="ly-row cf-views"><button data-id="inspect" hidden>立体查看</button><button data-id="multi">四视联动</button><button data-id="front">正面</button><button data-id="left">左侧</button><button data-id="right">右侧</button><button data-id="back">背面</button></div>
 <div class="cf-proof" hidden><figure><img alt="当前参照"><figcaption>当前参照 · 原图</figcaption></figure><figure hidden><img alt="对比版本"><figcaption>对比版本</figcaption></figure></div>
 <div class="ly-row"><select class="ly-select" data-id="angle"></select><select class="ly-select" data-id="compare"></select></div>
 <div class="ly-row"><button data-id="face">面部</button><button data-id="full">全身</button><button data-id="glb">导出 GLB</button><button data-id="json">参数 JSON</button></div>
-<small>拖动旋转 · 滚轮缩放 · 本机比例预览</small>
+<small class="cf-model-note" data-id="note">无照片 · 比例占位模型</small>
 <p role="status" class="cf-status"></p></div>
 <section class="cf-settings">
 <div class="ly-row"><button data-id="new">＋ 新建角色</button><button data-id="existing">选择现有角色调整</button></div>
 <div class="cf-loop"><b>Muse 定妆</b><div class="ly-row"><select class="ly-select" data-id="account"></select><select class="ly-select" data-id="target"><option value="face">正脸</option><option value="body">全身</option><option value="left">左侧</option><option value="right">右侧</option><option value="all">四视图 · 依次生成</option></select></div>
-<p role="status" class="cf-status2"></p><div class="ly-row"><button class="ly-btn" data-id="go">生成并回填</button><button data-id="stop" hidden>停止后续任务</button></div>
-<small>确认后可能消耗额度。每张回图保存为新版本，原图留存。微调显示在三维模型上，再生成可更新照片。</small></div>
+<p role="status" class="cf-status2">请选择角度，再确认生成。</p><div data-id="meter"></div><button data-id="resume" hidden>续跑剩余角度</button><div class="ly-row"><button class="ly-btn" data-id="go">生成并回填</button><button data-id="stop" hidden>停止后续任务</button></div>
+<small>确认后可能消耗额度。每张回图保存为新版本，原图留存。比例实时联动。妆发和换装细节需重新生成。</small></div>
 <b>本机参照图</b><p>点击、拖入或聚焦后粘贴。只存本机，确认发送才附给 Muse。</p><div class="cf-refs"></div>
 <div class="ly-row"><select data-id="saved" class="ly-select"></select><input class="ly-input" maxlength="35" data-id="name" placeholder="角色名或造型版本"></div>
     <div class="ly-row"><button data-id="save">保存本机版本</button><button data-id="delete">删除选中版本</button></div>
@@ -47,7 +48,26 @@ export function designer(
   const view = host.querySelector<HTMLElement>(".cf-view")!,
     prompt = host.querySelector<HTMLElement>(".cf-prompt")!,
     task = host.querySelector("textarea")!;
-  const status = (v: string) => {
+  function badge() {
+    const expired = !!access.expires && access.expires * 1000 <= Date.now();
+    get("badge").textContent = access.guest
+      ? "未激活 · 仅本机预览和保存"
+      : expired
+        ? "已到期 · 重新激活后可生成"
+        : "已激活 · " +
+          (access.expires
+            ? new Date(access.expires * 1000).toLocaleString() + " 到期"
+            : "未设到期日");
+    get("activate").hidden = !access.guest && !expired;
+    return !access.guest && !expired;
+  }
+  badge();
+  const tick = window.setInterval(badge, 15000);
+  get("activate").onclick = access.guide;
+  const status = (v: string, error = false) => {
+    for (const node of host.querySelectorAll(".cf-status,.cf-status2"))
+      node.classList.toggle("cf-error", error);
+
     host.querySelector(".cf-status")!.textContent = v;
     const s2 = host.querySelector(".cf-status2");
     if (s2) s2.textContent = v;
@@ -125,18 +145,21 @@ export function designer(
       ]),
     );
   const lock = () => {
-    // 锁定只约束生图指令，不禁用滑杆，用户随时可微调身材与面部
+    // 锁定保护自动回填，手动改变角色比例时明确解除。
     for (const grid of [grids[0], grids[1]])
       grid
         .querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")
         .forEach((n) => (n.disabled = false));
   };
-  get("lock").onchange = lock;
+  get("lock").onchange = () => {
+    lock();
+    planned = "";
+  };
   const shots = [
     "全新角色，正面平视半身定妆照",
     "同一角色正面站姿全身照，手臂与腰分离，双脚入画",
-    "同一角色向画面左侧转约35度",
-    "同一角色向画面右侧转约35度",
+    "同一角色向画面左侧转约45度的站姿全身照，头脚完整，双臂与腰分离",
+    "同一角色向画面右侧转约45度的站姿全身照，头脚完整，双臂与腰分离",
     "同一角色剧情近景，欲言又止，视线移向画外人，嘴角和眉眼自然联动",
     "同一角色反打镜头，保持发缝、耳饰侧别和衣领款式，延续上一镜情绪",
     "按所附主图把同一个角色转为当前画风，保持所有身份锚点",
@@ -157,7 +180,11 @@ export function designer(
     refs: Record<string, File>;
     fit?: Fit;
     thumb?: Blob;
+    remaining?: string[];
+    planned?: string;
+    baselines?: Record<string, Spec>;
   };
+  let baselines: Record<string, Spec> = {};
   let refs: Record<string, File> = {},
     measured: Fit | undefined,
     sequence = 0,
@@ -192,17 +219,25 @@ export function designer(
   };
   function action(id: string, fn: () => Promise<unknown>) {
     get(id).onclick = async () => {
+      if (["go", "send", "build", "glb", "json"].includes(id) && !badge()) {
+        status("请先激活全功能 CDK", true);
+        access.guide();
+        return;
+      }
       get(id).disabled = true;
       status("处理中…");
       try {
         await fn();
       } catch (e) {
-        status(String(e) + "，可重试"); alert(String(e));
+        status(String(e), true);
       } finally {
         get(id).disabled = false;
       }
     };
   }
+  let rest: string[] = [],
+    resume = false,
+    planned = "";
   let compareUrl = "",
     run = 0,
     working = false;
@@ -227,11 +262,13 @@ export function designer(
   sel("compare").onchange = showProof;
   function angle(k: string) {
     sel("angle").value = k;
-    if (!working) sel("target").value = k;
+    if (!working && sel("target").value !== "all") sel("target").value = k;
+    queueUI();
     engine.focus(k === "face", k === "left" ? 0.76 : k === "right" ? -0.76 : 0);
     showProof();
   }
   sel("angle").onchange = () => angle(sel("angle").value);
+  get("inspect").onclick = () => engine.inspect3D();
   get("multi").onclick = () => engine.multi();
   get("front").onclick = () => angle("body");
   get("left").onclick = () => angle("left");
@@ -239,10 +276,17 @@ export function designer(
   get("back").onclick = () => engine.focus(false, Math.PI);
   function refresh() {
     engine.update(read(), format.value === "drama");
+    get("inspect").hidden = !engine.hasVolume;
+    if (engine.hasVolume)
+      get("note").textContent =
+        "立体查看可左右拖动 · GLB 导出可见面，背面未采集";
     prompt.hidden = true;
   }
   function modify() {
-    if (!working) status("已修改");
+    if (!working) {
+      if (!applying) planned = "";
+      status("已修改");
+    }
     if (dirty) return;
     dirty = true;
     requestAnimationFrame(() => {
@@ -255,17 +299,41 @@ export function designer(
   host.addEventListener("stylechange", modify);
   get("face").onclick = () => angle("face");
   get("full").onclick = () => angle("body");
+  let applying = false;
+  for (const g of [grids[0], grids[1]])
+    g.addEventListener("input", () => {
+      if (get("lock").checked && !applying) {
+        get("lock").checked = false;
+        status("已手动修改，自动解除脸部与身材锁定");
+      }
+    });
   function apply(spec: Spec) {
+    applying = true;
     for (const [k, val] of Object.entries(spec)) {
       const field = fields[k];
-      if (field && !field.disabled) {
+      if (
+        field &&
+        !field.disabled &&
+        !(
+          get("lock").checked &&
+          (grids[0].contains(field) || grids[1].contains(field))
+        )
+      ) {
         field.value = String(val);
         field.dispatchEvent(new Event("input"));
       }
     }
+    applying = false;
   }
   const tiles = new Map<string, HTMLButtonElement>();
   function thumbs() {
+    const has = Object.keys(refs).length > 0;
+    get("note").textContent = has
+      ? "照片深度曲面 · 缺失视角留空 · GLB 仅含当前视角"
+      : "无照片 · 比例占位模型";
+    get("back").hidden = has;
+    get("glb").disabled = !has;
+    queueUI();
     for (const [k, b] of tiles) {
       const old = urls.get(k);
       if (old) URL.revokeObjectURL(old);
@@ -294,10 +362,16 @@ export function designer(
       const info =
         k === "face" || k === "body"
           ? await timeout(fit(c, k === "body"))
-          : null;
+          : await timeout(fit(c, true)).catch(() =>
+              fit(c).catch(() => undefined),
+            );
       if (id !== sequence || closed) {
         if (auto) throw Error("本轮已停止");
         return;
+      }
+      if (!auto) {
+        planned = "";
+        rest = rest.filter((x) => x !== k);
       }
       refs[k] = file;
       if (k === "face" && info) {
@@ -305,7 +379,14 @@ export function designer(
         engine.photo(c, info);
         engine.focus(true);
       }
-      if (info) apply(info.params);
+      if (
+        info &&
+        (k === "face" || k === "body") &&
+        (!auto || !get("lock").checked)
+      )
+        apply(info.params);
+      baselines[k] = read();
+      engine.setImage(k, c, info, baselines[k]);
       thumbs();
       refresh();
       angle(k);
@@ -316,7 +397,7 @@ export function designer(
       );
     } catch (e) {
       if (auto) throw e;
-      if (id === sequence) status(String(e) + "，请重新选择。");
+      if (id === sequence) status(String(e) + "，请重新选择。", true);
     }
   }
   const labels: Record<string, string> = {
@@ -338,7 +419,11 @@ export function designer(
     clear.textContent = "移除";
     clear.onclick = () => {
       sequence++;
+      rest = [];
+      planned = "";
       delete refs[k];
+      delete baselines[k];
+      engine.setImage(k);
       if (k === "face") {
         measured = undefined;
         engine.photo();
@@ -365,6 +450,7 @@ export function designer(
     group.append(b, input, clear);
     refGrid.append(group);
   }
+  thumbs();
   const db = new Promise<IDBDatabase>((ok, no) => {
     const r = indexedDB.open("ly-versions-32", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("designs");
@@ -420,13 +506,35 @@ export function designer(
   async function restore() {
     const id = ++sequence,
       e = entries[Number(sel("saved").value)];
-    const image = e?.refs?.face
-      ? await timeout(decode(e.refs.face))
-      : undefined;
+    status("正在恢复本机图像…");
+    const decoded = new Map<string, { c: HTMLCanvasElement; info?: Fit }>();
+    for (const [k, file] of Object.entries(e?.refs ?? {})) {
+      const c = await timeout(decode(file));
+      const info =
+        k === "face"
+          ? e?.fit
+          : await timeout(fit(c, true)).catch(() =>
+              fit(c).catch(() => undefined),
+            );
+      decoded.set(k, { c, info });
+    }
     if (id !== sequence || closed) return;
     refs = { ...e?.refs };
+    baselines = { ...e?.baselines };
+    rest = e?.remaining?.slice() ?? [];
+    planned = "";
+    get("meter").textContent = "";
     measured = e?.fit;
-    engine.photo(image, measured);
+    engine.photo();
+    for (const k of Object.keys(labels)) {
+      const v = decoded.get(k);
+      engine.setImage(
+        k,
+        v?.c,
+        v?.info,
+        baselines[k] ?? { ...defaults, ...e?.spec },
+      );
+    }
     thumbs();
     if (e && e.mode !== format.value) {
       format.value = e.mode;
@@ -441,10 +549,13 @@ export function designer(
     get("lock").checked = !!e;
     lock();
     refresh();
-    engine.focus(false);
+    if (engine.hasVolume) engine.inspect3D();
+    else engine.focus(false);
     sel("angle").value = "face";
     sel("target").value = "face";
     showProof();
+    planned = e?.planned ?? "";
+    queueUI();
     status(e ? "版本已恢复" : "新设计");
   }
   sel("saved").onchange = () => void restore().catch((e) => status(String(e)));
@@ -467,7 +578,14 @@ export function designer(
     if (name) entry.name = name;
     if (!entry.name) throw Error("请填写版本名");
     refresh();
-    const snapshot = { ...entry, refs: { ...refs }, fit: measured };
+    const snapshot = {
+      ...entry,
+      remaining: [...rest],
+      baselines: { ...baselines },
+      planned: rest.length ? planned : "",
+      refs: { ...refs },
+      fit: measured,
+    };
     const thumb = await new Promise<Blob | undefined>((ok) =>
       engine.canvas.toBlob((b) => ok(b ?? undefined), "image/jpeg", 0.78),
     );
@@ -506,6 +624,7 @@ export function designer(
     );
   });
   action("glb", async () => {
+    if (!Object.keys(refs).length) throw Error("占位模型不能作为成果导出");
     await permit();
     refresh();
     const bytes = await timeout(
@@ -579,6 +698,28 @@ export function designer(
         : "请核对发送状态",
     );
   });
+  function queueUI() {
+    const all = Object.keys(labels),
+      missing = all.filter((k) => !refs[k]);
+    get("resume").hidden =
+      working ||
+      !(rest.length || (missing.length && missing.length < all.length));
+    get("go").textContent =
+      sel("target").value !== "all"
+        ? "生成并回填"
+        : missing.length === 0
+          ? "重新生成全部"
+          : missing.length < all.length
+            ? "续跑剩余角度"
+            : "生成四视图";
+  }
+  sel("target").onchange = queueUI;
+  get("resume").onclick = () => {
+    sel("target").value = "all";
+    resume = true;
+    get("go").click();
+    resume = false;
+  };
   const stop = () => {
     run++;
     sequence++;
@@ -596,14 +737,27 @@ export function designer(
   }
   action("go", async () => {
     if (working) return;
+    get("meter").textContent = "";
     const a = accounts().find((item) => item.id === sel("account").value);
     if (!a) throw Error("请先选择 Muse 账号");
     const target = sel("target").value,
       keys = Object.keys(labels);
     let queue = target === "all" ? keys : [target];
     // 四视图中断后再次生成：从第一个缺失角度续跑，不重复生成已有角度
-    if (target === "all" && keys.some((k) => refs[k]) && keys.some((k) => !refs[k]))
+    if (
+      target === "all" &&
+      keys.some((k) => refs[k]) &&
+      keys.some((k) => !refs[k])
+    )
       queue = keys.filter((k) => !refs[k]);
+    if (resume && rest.length) queue = rest.slice();
+    if (
+      target === "all" &&
+      queue.length === keys.length &&
+      keys.every((k) => refs[k]) &&
+      !confirm("已有全部四张。确定重新生成全部？将逐张另存，最多提交四次。")
+    )
+      return status("已取消，未提交");
     if (!refs.face && queue[0] !== "face") throw Error("请先生成或载入正脸");
     const initial = keys
       .filter((k) => refs[k])
@@ -628,8 +782,34 @@ export function designer(
       )
     )
       return status("已取消，未提交");
+    let submitted = 0,
+      received = 0,
+      label = "准备",
+      idx = 0;
+    const report = () => {
+      get("meter").textContent =
+        "本轮 " +
+        idx +
+        "/" +
+        queue.length +
+        " · " +
+        label +
+        " · 已提交 " +
+        submitted +
+        " 次，已回图 " +
+        received +
+        " 张。实际扣费以 Muse 为准";
+    };
+    const plan =
+      (resume || (target === "all" && rest.length > 0)) && planned
+        ? planned
+        : description();
+    planned = plan;
+    rest = [...queue];
+    report();
     sequence++;
     busy(true);
+    queueUI();
     const token = ++run,
       alive = () => token === run && !closed && host.isConnected;
     const name =
@@ -644,6 +824,9 @@ export function designer(
         await timeout(saveVersion(name + " · 初始"));
       for (const [i, k] of queue.entries()) {
         if (!alive()) return;
+        idx = i + 1;
+        label = labels[k];
+        report();
         const progress = (s: string) => {
           if (alive())
             status(i + 1 + "/" + queue.length + " · " + labels[k] + " · " + s);
@@ -668,7 +851,7 @@ export function designer(
           get("lock").checked
             ? "固定脸部和身材，保持原比例，只改造型。"
             : "依据参数调整形象。",
-          "百分比为相对标准比例，100% 为基准。" + description(),
+          "全组共用同一比例，100% 为基准，角度改变不改变身材。" + plan,
           get("scene").value,
           get("detail").value,
         ]
@@ -682,48 +865,76 @@ export function designer(
             attached.map((key) => refs[key]),
             alive,
             progress,
+            () => {
+              if (alive()) {
+                submitted++;
+                report();
+              }
+            },
           ),
           600000,
         );
         if (!alive()) return;
+        received++;
+        report();
         let failure = "";
         try {
           await loadRef(k, file, true);
         } catch (e) {
           if (!alive()) return;
-          await timeout(decode(file));
+          const fallback = await timeout(decode(file));
           if (!alive()) return;
           failure = String(e);
           if (k === "face") {
             measured = undefined;
             engine.photo();
           }
+          baselines[k] = read();
+          engine.setImage(k, fallback, undefined, baselines[k]);
           refs[k] = file;
           thumbs();
           refresh();
           angle(k);
         }
         if (!alive()) return;
+        rest = queue.slice(i + 1);
         await timeout(
           saveVersion(name + " · " + labels[k] + " #" + (entries.length + 1)),
         );
         if (failure)
-          throw Error("回图已保存，参数未回填，已停止后续任务。" + failure);
+          throw Error(
+            "参数识别失败，回图已保存，参数未回填，已停止后续任务。" + failure,
+          );
       }
-      if (alive() && queue.length === 4) engine.multi();
+      planned = "";
+      if (alive() && target === "all") engine.multi();
       if (alive())
         status("已回填并保存 " + queue.length + " 张 · 可微调后再次生成");
     } catch (e) {
-      if (alive()) status(String(e) + "。已停止后续提交，重试前先核对会话。");
+      if (alive())
+        status(
+          "停在 " +
+            idx +
+            "/" +
+            queue.length +
+            " · " +
+            label +
+            " · " +
+            String(e) +
+            "。未自动重发，续跑前请核对会话与扣费。",
+          true,
+        );
     } finally {
       run++;
       busy(false);
+      queueUI();
     }
   });
 
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       closed = true;
+      clearInterval(tick);
       run++;
       if (compareUrl) URL.revokeObjectURL(compareUrl);
       observer.disconnect();
